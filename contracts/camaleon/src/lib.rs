@@ -1,11 +1,13 @@
 #![no_std]
 //! Camaleon: a live team game for events, with a prize held by the contract.
 //!
-//! Each round is one of three stages: catch the fly, a duel, or the hawk, which
-//! always comes last. Players choose in secret (commit, then reveal). Nobody is
-//! eliminated: losers change colour and keep playing. The biggest team at the
-//! end takes the prize, shared by the points each member earned.
+//! Each round is a short game played on every phone: catch flies, match a
+//! colour, or hide from the hawk, which always comes last. Players send their
+//! score sealed and open it later. Nobody is eliminated: losers change colour and
+//! keep playing. The biggest team at the end takes the prize, shared by the
+//! points each member earned.
 
+use core::cmp::Ordering;
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Bytes,
     BytesN, Env, String, Vec,
@@ -28,16 +30,14 @@ const DAY_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 7 * DAY_LEDGERS;
 const TTL_EXTEND: u32 = 30 * DAY_LEDGERS;
 
-/// Moves. Tongue catches Jump, Jump spots Camouflage, Camouflage fools Tongue.
-pub const TONGUE: u32 = 0;
-pub const JUMP: u32 = 1;
-pub const CAMOUFLAGE: u32 = 2;
-/// Stages. In all of them a choice is a number from 0 to 2: a flower for the
-/// fly, a move for the duel, a hiding place for the hawk.
+/// Stages, and the highest score each one accepts. Scores come from the players'
+/// phones, so the limit is what keeps a forged one from outweighing a team.
 pub const FLY: u32 = 0;
-pub const DUEL: u32 = 1;
+pub const CAMO: u32 = 1;
 pub const HAWK: u32 = 2;
-/// "Nothing": a team without votes, a round without a winner, no stage yet.
+/// Flies eaten; likeness to the colour in percent; 1 for reaching the tree unseen.
+pub const MAX_SCORE: [u32; 3] = [40, 100, 1];
+/// "Nothing": a round without a winner, no stage yet.
 pub const NONE: u32 = 99;
 
 #[contracterror]
@@ -55,7 +55,7 @@ pub enum Error {
     AlreadyVoted = 9,
     NoVote = 10,
     VoteMismatch = 11,
-    BadMove = 12,
+    BadScore = 12,
     NotPlayer = 13,
     NotAbandoned = 14,
 }
@@ -101,7 +101,7 @@ pub struct Player {
 pub struct Clash {
     pub color_a: u32,
     pub color_b: u32,
-    /// Fly: players who hit. Duel: the team's move. Hawk: players who hid.
+    /// Hawk: players safe. Otherwise the team's average score, in tenths.
     pub result_a: u32,
     pub result_b: u32,
     pub winner: u32,
@@ -113,8 +113,6 @@ pub struct Clash {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Outcome {
     pub stage: u32,
-    /// Where the fly landed or the hawk struck. NONE in a duel.
-    pub spot: u32,
     pub clashes: Vec<Clash>,
 }
 
@@ -140,7 +138,7 @@ pub struct Game {
 pub struct Vote {
     pub seal: BytesN<32>,
     pub revealed: bool,
-    pub choice: u32,
+    pub score: u32,
     pub salt: BytesN<32>,
 }
 
@@ -236,7 +234,7 @@ impl Camaleon {
                 vote_ends: 0,
                 reveal_ends: 0,
                 players: Vec::new(&env),
-                last: Outcome { stage: NONE, spot: NONE, clashes: Vec::new(&env) },
+                last: Outcome { stage: NONE, clashes: Vec::new(&env) },
                 winner_color: NONE,
                 share_value: 0,
             },
@@ -308,7 +306,7 @@ impl Camaleon {
         Ok(())
     }
 
-    /// Stores a sealed vote. `seal` is `seal_of(game, round, index, choice, salt)`.
+    /// Stores a sealed vote. `seal` is `seal_of(game, round, index, score, salt)`.
     pub fn vote(env: Env, game: u32, index: u32, seal: BytesN<32>) -> Result<(), Error> {
         let g = load(&env, game)?;
         let player = g.players.get(index).ok_or(Error::NotPlayer)?;
@@ -326,7 +324,7 @@ impl Camaleon {
         }
         store.set(
             &key,
-            &Vote { seal, revealed: false, choice: NONE, salt: BytesN::from_array(&env, &[0; 32]) },
+            &Vote { seal, revealed: false, score: 0, salt: BytesN::from_array(&env, &[0; 32]) },
         );
         store.extend_ttl(&key, DAY_LEDGERS, DAY_LEDGERS);
         Ok(())
@@ -338,7 +336,7 @@ impl Camaleon {
         env: Env,
         game: u32,
         index: u32,
-        choice: u32,
+        score: u32,
         salt: BytesN<32>,
     ) -> Result<(), Error> {
         let g = load(&env, game)?;
@@ -349,8 +347,8 @@ impl Camaleon {
         if now < g.vote_ends || now >= g.reveal_ends {
             return Err(Error::WrongPhase);
         }
-        if choice > CAMOUFLAGE {
-            return Err(Error::BadMove);
+        if score > MAX_SCORE[g.stage as usize] {
+            return Err(Error::BadScore);
         }
         let key = Key::Vote(game, g.round, index);
         let store = env.storage().temporary();
@@ -358,13 +356,32 @@ impl Camaleon {
         if v.revealed {
             return Err(Error::AlreadyVoted);
         }
-        if v.seal != Self::seal_of(env.clone(), game, g.round, index, choice, salt.clone()) {
+        if v.seal != Self::seal_of(env.clone(), game, g.round, index, score, salt.clone()) {
             return Err(Error::VoteMismatch);
         }
         v.revealed = true;
-        v.choice = choice;
+        v.score = score;
         v.salt = salt;
         store.set(&key, &v);
+        Ok(())
+    }
+
+    /// Ends the stage early once every player has sent a sealed score, so nobody
+    /// waits for the clock. Anyone can call it.
+    pub fn close(env: Env, game: u32) -> Result<(), Error> {
+        let mut g = load(&env, game)?;
+        if g.status != Status::Playing {
+            return Err(Error::WrongStatus);
+        }
+        let now = env.ledger().timestamp();
+        let store = env.storage().temporary();
+        let everyone = (0..g.players.len()).all(|i| store.has(&Key::Vote(game, g.round, i)));
+        if now >= g.vote_ends || !everyone {
+            return Err(Error::WrongPhase);
+        }
+        g.vote_ends = now;
+        g.reveal_ends = now + g.settings.reveal_secs;
+        save(&env, game, &g);
         Ok(())
     }
 
@@ -382,8 +399,7 @@ impl Camaleon {
         }
 
         let n = g.players.len();
-        let mut tally: Tally = [[0; 3]; MAX_COLORS as usize];
-        let mut choices = [NONE; MAX_PLAYERS as usize];
+        let mut scores = [0; MAX_PLAYERS as usize];
         let mut seed = Bytes::new(&env);
         seed.extend_from_array(&game.to_be_bytes());
         seed.extend_from_array(&g.round.to_be_bytes());
@@ -397,8 +413,7 @@ impl Camaleon {
                     continue;
                 }
                 let mut p = g.players.get_unchecked(i);
-                tally[p.color as usize][v.choice as usize] += 1;
-                choices[i as usize] = v.choice;
+                scores[i as usize] = v.score;
                 seed.append(&v.salt.into());
                 if !p.played {
                     p.played = true;
@@ -413,10 +428,9 @@ impl Camaleon {
         let seed: BytesN<32> = env.crypto().sha256(&seed).into();
         env.prng().seed(seed.into());
 
-        let spot = if g.stage == DUEL { NONE } else { env.prng().gen_range::<u64>(0..3) as u32 };
         let mut clashes = Vec::new(&env);
         if g.stage == HAWK {
-            clashes.push_back(play_hawk(&env, &mut g, &tally, &choices, spot));
+            clashes.push_back(play_hawk(&env, &mut g, &scores));
         } else {
             let mut active = active_colors(&env, &g);
             env.prng().shuffle(&mut active);
@@ -424,11 +438,11 @@ impl Camaleon {
             // With an odd number of colours the last one rests this round.
             while i + 1 < active.len() {
                 let (a, b) = (active.get_unchecked(i), active.get_unchecked(i + 1));
-                clashes.push_back(play_clash(&env, &mut g, &tally, a, b, spot));
+                clashes.push_back(play_clash(&env, &mut g, &scores, a, b));
                 i += 2;
             }
         }
-        g.last = Outcome { stage: g.stage, spot, clashes };
+        g.last = Outcome { stage: g.stage, clashes };
         RoundResolved { game, round: g.round, outcome: g.last.clone() }.publish(&env);
 
         if active_colors(&env, &g).len() == 1 || g.round >= g.settings.max_rounds {
@@ -519,18 +533,18 @@ impl Camaleon {
         Ok(out)
     }
 
-    /// sha256(game | round | index | choice | salt), integers as 4 bytes big
+    /// sha256(game | round | index | score | salt), integers as 4 bytes big
     /// endian. The index stops a player from copying somebody else's seal.
     pub fn seal_of(
         env: Env,
         game: u32,
         round: u32,
         index: u32,
-        choice: u32,
+        score: u32,
         salt: BytesN<32>,
     ) -> BytesN<32> {
         let mut b = Bytes::new(&env);
-        for n in [game, round, index, choice] {
+        for n in [game, round, index, score] {
             b.extend_from_array(&n.to_be_bytes());
         }
         b.append(&salt.into());
@@ -538,8 +552,8 @@ impl Camaleon {
     }
 }
 
-/// Votes per colour and choice.
-type Tally = [[u32; 3]; MAX_COLORS as usize];
+/// One score per player. Whoever did not send one counts as zero.
+type Scores = [u32; MAX_PLAYERS as usize];
 
 fn load(env: &Env, id: u32) -> Result<Game, Error> {
     env.storage().persistent().get(&Key::Game(id)).ok_or(Error::GameNotFound)
@@ -558,7 +572,7 @@ fn next_round(env: &Env, g: &mut Game) {
     } else if g.round % 2 == 1 {
         FLY
     } else {
-        DUEL
+        CAMO
     };
     g.vote_ends = env.ledger().timestamp() + g.settings.vote_secs;
     g.reveal_ends = g.vote_ends + g.settings.reveal_secs;
@@ -578,24 +592,9 @@ fn active_colors(env: &Env, g: &Game) -> Vec<u32> {
     out
 }
 
-/// The team's most voted move. A tie inside the team is broken at random.
-fn team_move(env: &Env, votes: &[u32; 3]) -> u32 {
-    let top = *votes.iter().max().unwrap_or(&0);
-    if top == 0 {
-        return NONE;
-    }
-    let mut best: Vec<u32> = Vec::new(env);
-    for (m, v) in votes.iter().enumerate() {
-        if *v == top {
-            best.push_back(m as u32);
-        }
-    }
-    best.shuffle();
-    best.get_unchecked(0)
-}
-
-fn beats(a: u32, b: u32) -> bool {
-    a != NONE && (b == NONE || (a + 1) % 3 == b)
+/// Sum of a team's scores.
+fn team_score(g: &Game, scores: &Scores, color: u32) -> u32 {
+    g.players.iter().zip(scores).filter(|(p, _)| p.color == color).map(|(_, s)| s).sum()
 }
 
 /// Every member of a team that converted somebody earns a point.
@@ -609,29 +608,23 @@ fn give_points(g: &mut Game, color: u32) {
     }
 }
 
-/// Fly or duel between two teams. Half of the losing team changes colour.
-fn play_clash(env: &Env, g: &mut Game, tally: &Tally, a: u32, b: u32, spot: u32) -> Clash {
-    let (votes_a, votes_b) = (&tally[a as usize], &tally[b as usize]);
-    let (result_a, result_b, a_wins, b_wins);
-    if g.stage == FLY {
-        result_a = votes_a[spot as usize];
-        result_b = votes_b[spot as usize];
-        // Compare the share of each team that hit, so size is no advantage.
-        let (rate_a, rate_b) = (result_a * count_color(g, b), result_b * count_color(g, a));
-        a_wins = rate_a > rate_b;
-        b_wins = rate_b > rate_a;
-    } else {
-        result_a = team_move(env, votes_a);
-        result_b = team_move(env, votes_b);
-        a_wins = beats(result_a, result_b);
-        b_wins = beats(result_b, result_a);
-    }
-    let mut clash =
-        Clash { color_a: a, color_b: b, result_a, result_b, winner: NONE, converted: 0 };
-    let (winner, loser) = match (a_wins, b_wins) {
-        (true, _) => (a, b),
-        (_, true) => (b, a),
-        _ => return clash,
+/// Two teams compare their average score, so size is no advantage. Half of the
+/// losing team changes colour.
+fn play_clash(env: &Env, g: &mut Game, scores: &Scores, a: u32, b: u32) -> Clash {
+    let (sum_a, sum_b) = (team_score(g, scores, a), team_score(g, scores, b));
+    let (size_a, size_b) = (count_color(g, a), count_color(g, b));
+    let mut clash = Clash {
+        color_a: a,
+        color_b: b,
+        result_a: sum_a * 10 / size_a,
+        result_b: sum_b * 10 / size_b,
+        winner: NONE,
+        converted: 0,
+    };
+    let (winner, loser) = match (sum_a * size_b).cmp(&(sum_b * size_a)) {
+        Ordering::Greater => (a, b),
+        Ordering::Less => (b, a),
+        Ordering::Equal => return clash,
     };
     let mut losers: Vec<u32> = Vec::new(env);
     for (i, p) in g.players.iter().enumerate() {
@@ -652,20 +645,13 @@ fn play_clash(env: &Env, g: &mut Game, tally: &Tally, a: u32, b: u32, spot: u32)
     clash
 }
 
-/// The hawk catches whoever hid where it struck, and whoever did not hide. The
-/// caught players join the team with the most members safe, so the players won
-/// in earlier rounds count here.
-fn play_hawk(
-    env: &Env,
-    g: &mut Game,
-    tally: &Tally,
-    choices: &[u32; MAX_PLAYERS as usize],
-    spot: u32,
-) -> Clash {
-    let safe_in = |c: u32| {
-        let votes = &tally[c as usize];
-        votes.iter().sum::<u32>() - votes[spot as usize]
-    };
+/// The hawk catches whoever it saw, and whoever did not play. The caught players
+/// join the team with the most members safe, so the players won in earlier
+/// rounds count here.
+fn play_hawk(env: &Env, g: &mut Game, scores: &Scores) -> Clash {
+    let safe: [u32; MAX_COLORS as usize] =
+        core::array::from_fn(|c| team_score(g, scores, c as u32));
+    let safe_in = |c: u32| safe[c as usize];
     let top = (0..MAX_COLORS).map(safe_in).max().unwrap_or(0);
     let mut best: Vec<u32> = Vec::new(env);
     for c in 0..MAX_COLORS {
@@ -685,7 +671,7 @@ fn play_hawk(
     let Some(winner) = best.first() else { return clash };
     clash.color_a = winner;
     clash.result_a = safe_in(winner);
-    let caught = |i: u32| matches!(choices[i as usize], c if c == spot || c == NONE);
+    let caught = |i: u32| scores[i as usize] == 0;
     let n = g.players.len();
     clash.converted =
         (0..n).filter(|i| caught(*i) && g.players.get_unchecked(*i).color != winner).count() as u32;

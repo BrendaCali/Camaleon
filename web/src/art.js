@@ -52,12 +52,12 @@ export function chameleon(cls = 'cham', team = null) {
   const [back, front] = COSTUME[team] ?? ['', ''];
   return svg('0 -14 164 192', `
     ${back}
-    ${limb('M64 134C42 146 18 136 18 114C18 98 32 90 43 95C54 100 51 114 41 114C35 113 34 107 38 104', 11)}
-    ${limb('M70 140L62 163H76')}${limb('M96 142L102 164H116')}
-    ${limb('M68 104L54 120L62 129', 10)}
+    <g class="tail">${limb('M64 134C42 146 18 136 18 114C18 98 32 90 43 95C54 100 51 114 41 114C35 113 34 107 38 104', 11)}</g>
+    <g class="leg back">${limb('M70 140L62 163H76')}</g><g class="leg">${limb('M96 142L102 164H116')}</g>
+    <g class="arm back">${limb('M68 104L54 120L62 129', 10)}</g>
     <path d="M62 82C48 108 52 150 82 152C110 153 116 122 106 86z" fill="var(--body)" stroke="${INK}" stroke-width="4"/>
     <path d="M86 92C78 112 78 140 88 148C106 146 110 120 104 92z" fill="var(--belly)"/>
-    ${limb('M102 106L120 118L132 110', 10)}
+    <g class="arm">${limb('M102 106L120 118L132 110', 10)}</g>
     <path d="M52 72C42 44 54 18 74 6C88 10 96 22 104 32C130 34 150 46 150 62C150 80 126 92 98 94C74 95 58 88 52 72z" fill="var(--body)" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
     <path d="M72 18C62 28 58 42 62 56" fill="none" stroke="${INK}" stroke-opacity=".25" stroke-width="4" stroke-linecap="round"/>
     <path d="M104 80C122 82 138 76 146 66" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>
@@ -66,25 +66,7 @@ export function chameleon(cls = 'cham', team = null) {
     ${front}`, cls);
 }
 
-const petals = (n, r, rx, ry, color) => Array.from({ length: n }, (_, i) =>
-  `<ellipse cx="50" cy="${38 - r}" rx="${rx}" ry="${ry}" transform="rotate(${(360 / n) * i} 50 38)" fill="${color}" stroke="${INK}" stroke-width="3"/>`).join('');
-const stem = `<path d="M50 50V98" stroke="${INK}" stroke-width="10" stroke-linecap="round"/><path d="M50 50V97" stroke="#4faf5d" stroke-width="5" stroke-linecap="round"/>
-  <path d="M50 88C62 88 72 80 74 68C60 68 51 76 50 88z" fill="#4faf5d" stroke="${INK}" stroke-width="3"/>`;
-
-const PLACES = [
-  [ // Flowers: daisy, tulip, sunflower
-    `${stem}${petals(9, 20, 8, 15, '#ffffff')}<circle cx="50" cy="38" r="11" fill="#ffca3d" stroke="${INK}" stroke-width="3"/>`,
-    `${stem}<path d="M26 18C34 20 38 24 40 30C42 20 46 13 50 8C54 13 58 20 60 30C62 24 66 20 74 18C80 42 70 58 50 58C30 58 20 42 26 18z" fill="#ff7fae" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M40 30C39 42 42 50 50 57M60 30C61 42 58 50 50 57" fill="none" stroke="${INK}" stroke-width="3"/>`,
-    `${stem}${petals(14, 23, 6, 13, '#ffb52e')}<circle cx="50" cy="38" r="17" fill="#6b4226" stroke="${INK}" stroke-width="3"/><g fill="#a06a3e"><circle cx="45" cy="34" r="2"/><circle cx="54" cy="33" r="2"/><circle cx="50" cy="41" r="2"/><circle cx="58" cy="41" r="2"/><circle cx="42" cy="43" r="2"/></g>`,
-  ],
-  null, // Duel moves are icons, see ui.js
-  [ // Hiding places: tree, rock, leaves
-    `<path d="M42 96C46 80 45 68 42 56H60C57 68 56 80 62 96z" fill="#9a6a3c" stroke="${INK}" stroke-width="3.5"/><path d="M20 50C8 40 18 24 30 26C32 8 62 4 68 20C86 18 94 38 82 50C74 62 30 62 20 50z" fill="#4faf5d" stroke="${INK}" stroke-width="3.5"/><path d="M34 40C40 34 46 34 50 38M58 30C64 28 70 32 72 36" fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="3.5" stroke-linecap="round"/>`,
-    `<path d="M8 92C6 70 22 44 42 36C62 28 86 48 92 92z" fill="#a9b3b8" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M42 36C40 52 50 58 46 72M64 44C68 56 78 60 78 72" fill="none" stroke="${INK}" stroke-opacity=".4" stroke-width="3.5" stroke-linecap="round"/><path d="M6 94h88" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`,
-    `<g fill="#7cc65a" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"><path d="M50 94C20 90 6 66 10 36C36 40 52 62 50 94z"/><path d="M50 94C80 90 94 66 90 36C64 40 48 62 50 94z"/><path d="M50 94C30 66 34 28 50 8C66 28 70 66 50 94z" fill="#4faf5d"/></g><path d="M50 90V26M44 84C36 66 28 56 20 48M56 84C64 66 72 56 80 48" fill="none" stroke="${INK}" stroke-opacity=".4" stroke-width="3"/>`,
-  ],
-];
-export const place = (stage, i, cls = 'place') => svg('0 0 100 100', PLACES[stage][i], cls);
+export const tree = (cls = 'tree') => svg('0 0 100 100', `<path d="M42 96C46 80 45 68 42 56H60C57 68 56 80 62 96z" fill="#9a6a3c" stroke="${INK}" stroke-width="3.5"/><path d="M20 50C8 40 18 24 30 26C32 8 62 4 68 20C86 18 94 38 82 50C74 62 30 62 20 50z" fill="#4faf5d" stroke="${INK}" stroke-width="3.5"/><path d="M34 40C40 34 46 34 50 38M58 30C64 28 70 32 72 36" fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="3.5" stroke-linecap="round"/>`, cls);
 
 export const fly = (cls = 'fly') => svg('0 0 60 48', `
   <g class="wings" fill="#e6f8ff" fill-opacity=".9" stroke="${INK}" stroke-width="2.5"><ellipse cx="20" cy="14" rx="13" ry="8" transform="rotate(28 20 14)"/><ellipse cx="38" cy="12" rx="13" ry="8" transform="rotate(-24 38 12)"/></g>
@@ -93,8 +75,8 @@ export const fly = (cls = 'fly') => svg('0 0 60 48', `
 
 export const hawk = (cls = 'hawk') => svg('0 0 200 120', `
   <g stroke="${INK}" stroke-width="4" stroke-linejoin="round">
-  <path d="M92 66C76 38 40 20 4 24C10 34 16 38 24 42C20 44 18 46 16 48C26 54 34 56 42 58C40 60 38 63 38 66C56 74 78 78 96 82z" fill="#8a5a34"/>
-  <path d="M108 66C124 38 160 20 196 24C190 34 184 38 176 42C180 44 182 46 184 48C174 54 166 56 158 58C160 60 162 63 162 66C144 74 122 78 104 82z" fill="#8a5a34"/>
+  <path class="wing" d="M92 66C76 38 40 20 4 24C10 34 16 38 24 42C20 44 18 46 16 48C26 54 34 56 42 58C40 60 38 63 38 66C56 74 78 78 96 82z" fill="#8a5a34"/>
+  <path class="wing" d="M108 66C124 38 160 20 196 24C190 34 184 38 176 42C180 44 182 46 184 48C174 54 166 56 158 58C160 60 162 63 162 66C144 74 122 78 104 82z" fill="#8a5a34"/>
   <path d="M86 84L78 114L92 106L100 116L108 106L122 114L114 84z" fill="#6b4226"/>
   <path d="M80 62C80 44 88 32 100 32C112 32 120 44 120 62C120 82 112 96 100 96C88 96 80 82 80 62z" fill="#f3e3c3"/>
   <path d="M82 40C82 24 90 14 100 14C110 14 118 24 118 40C112 46 88 46 82 40z" fill="#8a5a34"/>
@@ -102,3 +84,33 @@ export const hawk = (cls = 'hawk') => svg('0 0 200 120', `
   <g fill="#8a5a34"><path d="M92 62l3 7 3-7zM102 62l3 7 3-7zM97 74l3 7 3-7z"/></g>
   <path d="M85 27l10 5M115 27l-10 5" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><circle cx="91" cy="33" r="3" fill="#ffca3d"/><circle cx="109" cy="33" r="3" fill="#ffca3d"/>
   <path d="M90 95v8M110 95v8" stroke="#ffca3d" stroke-width="6" stroke-linecap="round"/>`, cls);
+
+// The obstacles: what is on the way, the bottles and their four powers.
+const OBSTACLES = [
+  // Log
+  `<rect x="8" y="34" width="92" height="42" rx="20" fill="#9a6a3c" stroke="${INK}" stroke-width="4"/><ellipse cx="86" cy="55" rx="14" ry="21" fill="#e2bd86" stroke="${INK}" stroke-width="4"/><ellipse cx="86" cy="55" rx="6" ry="10" fill="none" stroke="#9a6a3c" stroke-width="3"/><path d="M24 47h30M20 62h36" stroke="${INK}" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/><path d="M40 35C38 22 46 16 56 14C58 24 54 32 46 35z" fill="#4faf5d" stroke="${INK}" stroke-width="3.5"/>`,
+  // Rock
+  `<path d="M8 76C4 52 20 24 44 18C68 12 98 36 102 76z" fill="#a9b3b8" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M30 44C36 34 44 30 52 30M62 58l14 6" fill="none" stroke="${INK}" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>`,
+  // Thorns
+  `<path d="M4 78C10 56 20 60 22 44L30 58L40 24L50 54L62 18L70 54L84 34L86 60C96 58 100 66 106 78z" fill="#5b8f3a" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M26 74l6-10M50 74l4-14M76 74l4-12" stroke="${INK}" stroke-opacity=".4" stroke-width="4" stroke-linecap="round"/>`,
+];
+export const obstacle = (i, cls = 'obstacle') => svg('0 0 110 80', OBSTACLES[i], cls);
+
+export const wasp = (cls = 'wasp') => svg('0 0 100 80', `
+  <g class="wings" fill="#fff" fill-opacity=".9" stroke="${INK}" stroke-width="3"><ellipse cx="52" cy="18" rx="10" ry="17" transform="rotate(20 52 18)"/><ellipse cx="66" cy="20" rx="9" ry="15" transform="rotate(40 66 20)"/></g>
+  <path d="M80 48l17 6-16 6z" fill="${INK}"/><ellipse cx="58" cy="50" rx="28" ry="19" fill="#ffca3d" stroke="${INK}" stroke-width="4"/><path d="M52 32v36M66 33v34" stroke="${INK}" stroke-width="7"/>
+  <circle cx="26" cy="48" r="17" fill="#ffca3d" stroke="${INK}" stroke-width="4"/><circle cx="21" cy="48" r="6" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M10 36l16 6M20 32C18 22 12 18 6 18" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/>`, cls);
+
+const POWER = [
+  `<path d="M25 45C10 45 6 32 13 22C15 27 18 28 20 28C18 17 23 8 32 3C31 12 42 18 41 31C41 40 34 45 25 45z" fill="#ffca3d" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M25 41C18 40 18 33 24 27C25 32 31 33 31 37C30 40 28 41 25 41z" fill="#ff8a1f"/>`,
+  `<path d="M24 4C32 16 39 23 39 31A15 15 0 0 1 9 31C9 23 16 16 24 4z" fill="#d3ecff" stroke="${INK}" stroke-width="3"/><path d="M17 31a8 8 0 0 0 6 8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`,
+  `<path d="M24 3L43 22H33V26H15V22H5z" fill="#d6f7de" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/><path d="M24 24L41 41H32V45H16V41H7z" fill="#d6f7de" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`,
+  `<path d="M24 3l6 13 14 2-10 10 3 15-13-7-13 7 3-15L4 18l14-2z" fill="#ffe27a" stroke="${INK}" stroke-width="3" stroke-linejoin="round"/>`,
+];
+export const power = (i, cls = 'motif') => svg('0 0 48 48', POWER[i], cls);
+
+export const bottle = (i, cls = 'potion') => svg('0 0 80 104', `
+  <rect x="29" y="4" width="22" height="15" rx="4" fill="#b98452" stroke="${INK}" stroke-width="4"/>
+  <path d="M30 19H50V34C66 40 75 54 75 68C75 88 60 100 40 100C20 100 5 88 5 68C5 54 14 40 30 34z" fill="#fff" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
+  <path d="M10 60C22 54 32 66 44 60C54 55 62 56 70 60C74 82 60 96 40 96C20 96 6 82 10 60z" fill="var(--team)"/>
+  <g transform="translate(21 55) scale(.8)">${POWER[i]}</g>`, cls);

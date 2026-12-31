@@ -17,14 +17,18 @@ export function svg(viewBox, inner, cls) {
   return box.firstChild;
 }
 
-const MOVE_ART = [
-  '<path d="M6 14c10-4 16 2 24 2s12-8 6-10-10 6-3 9"/><circle cx="6" cy="14" r="3" fill="currentColor"/>',
-  '<path d="M6 32C10 8 30 6 35 26"/><path d="M28 21l7 7 5-9"/><path d="M4 38h10"/>',
-  '<path d="M8 34C4 14 20 5 37 6c1 17-8 31-25 27"/><path d="M6 38C12 26 19 19 28 14"/>',
-];
-export const moveIcon = (m, cls = 'move-icon') =>
-  svg('0 0 44 44', `<g fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">${MOVE_ART[m] ?? '<path d="M10 22h24"/>'}</g>`, cls);
+/** Inline style that gives an element a team's colour. */
+export const teamVar = (c) => ({ '--team': `var(--c${c})` });
 
 export function mount(...kids) {
   document.getElementById('app').replaceChildren(...kids);
+}
+
+/** Like requestAnimationFrame, but it also goes on, slowly, while the page is out of
+ *  sight. Otherwise, whoever looks at another app would never send a score. */
+export function nextFrame(draw) {
+  let done = false;
+  const go = () => { if (!done) { done = true; draw(performance.now()); } };
+  requestAnimationFrame(go);
+  setTimeout(go, 1000);
 }

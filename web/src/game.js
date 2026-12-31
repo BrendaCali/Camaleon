@@ -11,9 +11,33 @@ export const FRIENDBOT = 'https://friendbot.stellar.org';
 export const UNIT = 10_000_000n;
 
 export const STATUS = { OPEN: 0, PLAYING: 1, FINISHED: 2, REFUNDED: 3 };
-export const STAGE = { FLY: 0, DUEL: 1, HAWK: 2 };
+export const STAGE = { FLY: 0, RACE: 1, HAWK: 2 };
+/** Highest score per stage, same as `MAX_SCORE` in the contract. */
+export const MAX_SCORE = [40, 100, 1];
 export const NONE = 99;
+/** The longest a stage waits for scores. It closes as soon as everyone is done. */
+export const VOTE_SECS = 110;
+/** How long each stretch lasts. */
+export const STAGE_SECS = [18, 45, 12.5];
+
+const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+/** What a simulated player gets in a stage: decent, never perfect. */
+export const botScore = (stage) => [between(10, 24), between(45, 90), Number(Math.random() < 0.65)][stage];
 export const PAY_BATCH = 10;
+
+/** How far back to look for who joined: ledgers, about 11 hours. */
+export const LOOKBACK = 8000;
+/** The break before a game: the results first, and then how the next one is played. */
+export const BREAK_SECS = 32;
+export const LEARN_SECS = 18;
+/** Everybody starts a stage at the same second, and with the same track. The
+ *  first one needs less time, because there is no result to look at before. */
+export const startOf = (g) => Number(g.vote_ends) - Number(g.settings.vote_secs) + (g.round === 1 ? 14 : BREAK_SECS);
+export const seedOf = (game, round) => game * 1000 + round;
+
+/** The most a transaction may pay to get in when the network is busy (0.5 test XLM).
+ *  The network charges the going rate, which is usually far lower. */
+const MAX_FEE = String(+BASE_FEE * 50_000);
 
 const server = new rpc.Server(RPC_URL);
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -23,10 +47,10 @@ const addr = (a) => Address.fromString(a).toScVal();
 const bytes = (b) => xdr.ScVal.scvBytes(b);
 
 /** Same bytes as `seal_of` in the contract. */
-export function sealOf(game, round, index, choice, salt) {
+export function sealOf(game, round, index, score, salt) {
   const head = new Uint8Array(16);
   const view = new DataView(head.buffer);
-  [game, round, index, choice].forEach((n, i) => view.setUint32(i * 4, n));
+  [game, round, index, score].forEach((n, i) => view.setUint32(i * 4, n));
   const all = new Uint8Array(48);
   all.set(head);
   all.set(salt, 16);
@@ -46,9 +70,9 @@ export async function fund(publicKey) {
 }
 
 /** Creates many testnet accounts in one transaction, paid by `from`. */
-export async function createAccounts(from, publicKeys, startingBalance = '5') {
-  const source = await server.getAccount(from.publicKey());
-  const b = new TransactionBuilder(source, { fee: String(+BASE_FEE * 100), networkPassphrase: PASSPHRASE });
+export async function createAccounts(from, publicKeys, startingBalance = '20') {
+  const source = await accountOf(from);
+  const b = new TransactionBuilder(source, { fee: MAX_FEE, networkPassphrase: PASSPHRASE });
   for (const destination of publicKeys) b.addOperation(Operation.createAccount({ destination, startingBalance }));
   const tx = b.setTimeout(60).build();
   tx.sign(from);
@@ -62,14 +86,36 @@ async function submit(tx) {
     if (sent.status !== 'TRY_AGAIN_LATER') break;
     await sleep(1000);
   }
-  if (sent.status === 'ERROR') throw new Error(`send: ${sent.errorResult?.result().switch().name ?? 'error'}`);
-  for (let i = 0; i < 40; i++) {
+  if (sent.status !== 'PENDING' && sent.status !== 'DUPLICATE') {
+    // The network never accepted it, so it is safe to build it again.
+    throw Object.assign(new Error(`send: ${sent.status} ${sent.errorResult?.toXDR?.('base64') ?? ''}`), { rejected: true });
+  }
+  // A whole room shares one public server, so ask it as little as possible.
+  await sleep(2500);
+  for (let i = 0; i < 25; i++) {
     const got = await server.getTransaction(sent.hash);
     if (got.status === 'SUCCESS') return { hash: sent.hash, value: got.returnValue && scValToNative(got.returnValue) };
-    if (got.status === 'FAILED') throw new Error(`failed: ${sent.hash}`);
-    await sleep(700);
+    // It changed nothing, so it can be built again. Happens when two people
+    // create a game in the same ledger.
+    if (got.status === 'FAILED') throw Object.assign(new Error(`failed: ${sent.hash}`), { rejected: true });
+    // The network can drop a transaction when it is busy. Sending the same one
+    // again is safe: it can only be applied once.
+    if (i % 4 === 3) await server.sendTransaction(tx).catch(() => {});
+    await sleep(1500);
   }
   throw new Error(`timeout: ${sent.hash}`);
+}
+
+/**
+ * The public RPC sometimes says that an account does not exist when it does.
+ * Nothing has been sent yet at this point, so asking again is always safe.
+ */
+async function accountOf(signer) {
+  for (let i = 0; ; i++) {
+    try { return await server.getAccount(signer.publicKey()); }
+    catch (e) { if (i >= 5) throw e; }
+    await sleep(700 + Math.random() * 800);
+  }
 }
 
 /** The public RPC refuses work for a moment when a whole room acts at once. */
@@ -94,8 +140,18 @@ export class Camaleon {
   }
 
   async #call(signer, fn, ...args) {
-    const source = await server.getAccount(signer.publicKey());
-    const raw = new TransactionBuilder(source, { fee: String(+BASE_FEE * 100), networkPassphrase: PASSPHRASE })
+    for (let i = 0; ; i++) {
+      try { return await this.#send(signer, fn, args); }
+      catch (e) {
+        if (!e.rejected || i >= 3) throw e;
+        await sleep(2500);
+      }
+    }
+  }
+
+  async #send(signer, fn, args) {
+    const source = await accountOf(signer);
+    const raw = new TransactionBuilder(source, { fee: MAX_FEE, networkPassphrase: PASSPHRASE })
       .addOperation(this.contract.call(fn, ...args)).setTimeout(60).build();
     const sim = await simulate(raw);
     if (rpc.Api.isSimulationError(sim)) throw new ContractError(sim.error);
@@ -138,12 +194,24 @@ export class Camaleon {
     return this.#call(host, 'start', u32(game), xdr.ScVal.scvVec(list.map(addr)));
   }
 
-  vote(player, game, index, seal) {
-    return this.#call(player, 'vote', u32(game), u32(index), bytes(seal));
+  /** Sends a sealed score, and insists while the stage is open: a public RPC node
+   *  that is a few seconds behind may still answer for the previous stage. Never
+   *  sends after `voteEnds`, so a late score can't land in the next stage. */
+  async vote(player, game, index, seal, voteEnds) {
+    for (let problem = new Error('too late'); ; await sleep(1500 + Math.random() * 2000)) {
+      if (now() >= Number(voteEnds)) throw problem;
+      try { return await this.#call(player, 'vote', u32(game), u32(index), bytes(seal)); }
+      catch (e) {
+        if (e.code === 9) return null; // it had already arrived
+        problem = e;
+      }
+    }
   }
 
-  reveal(sender, game, index, choice, salt) {
-    return this.#call(sender, 'reveal', u32(game), u32(index), u32(choice), bytes(salt));
+  close(sender, game) { return this.#call(sender, 'close', u32(game)); }
+
+  reveal(sender, game, index, score, salt) {
+    return this.#call(sender, 'reveal', u32(game), u32(index), u32(score), bytes(salt));
   }
 
   resolve(sender, game) { return this.#call(sender, 'resolve', u32(game)); }
@@ -153,6 +221,22 @@ export class Camaleon {
   game(id) { return this.#view('get_game', u32(id)); }
   votes(id) { return this.#view('vote_status', u32(id)); }
   name(id, player) { return this.#view('get_name', u32(id), addr(player)); }
+
+  /** Scores opened in a finished stage, in player order. They stay readable for
+   *  about a day. Whoever sent nothing gets 0. */
+  async scores(game, round, count) {
+    const keys = Array.from({ length: count }, (_, i) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
+      contract: Address.fromString(this.id).toScAddress(),
+      key: xdr.ScVal.scvVec([nativeToScVal('Vote', { type: 'symbol' }), u32(game), u32(round), u32(i)]),
+      durability: xdr.ContractDataDurability.temporary,
+    })));
+    const out = Array(count).fill(0);
+    for (const e of (await server.getLedgerEntries(...keys)).entries) {
+      const vote = scValToNative(e.val.contractData.val);
+      if (vote.revealed) out[scValToNative(e.val.contractData.key)[3]] = vote.score;
+    }
+    return out;
+  }
 
   /** Join requests, read from contract events. */
   async joined(game, fromLedger) {
@@ -196,10 +280,10 @@ export const now = () => Date.now() / 1000 + skew;
 /** Plain payment, used to move a prize out of the phone's test wallet. */
 export async function sendOut(from, destination, stroops) {
   try { await server.getAccount(destination); } catch { await fund(destination); }
-  const source = await server.getAccount(from.publicKey());
+  const source = await accountOf(from);
   const s = String(stroops).padStart(8, '0');
   const amount = `${s.slice(0, -7)}.${s.slice(-7)}`;
-  const tx = new TransactionBuilder(source, { fee: String(+BASE_FEE * 100), networkPassphrase: PASSPHRASE })
+  const tx = new TransactionBuilder(source, { fee: MAX_FEE, networkPassphrase: PASSPHRASE })
     .addOperation(Operation.payment({ destination, asset: Asset.native(), amount })).setTimeout(60).build();
   tx.sign(from);
   return submit(tx);

@@ -1,20 +1,23 @@
 // The big screen: lobby with QR, live jungle, final result. In the browser that
 // created the game it also carries the host controls.
 import QRCode from 'qrcode';
-import { NONE, PAY_BATCH, STAGE, STATUS, latestLedger, now, shareOf, sleep, syncClock } from './game.js';
+import { BREAK_SECS, LEARN_SECS, LOOKBACK, NONE, PAY_BATCH, STAGE, STAGE_SECS, STATUS, latestLedger, now, shareOf, sleep, startOf, syncClock } from './game.js';
 import { api, existingWallet, explorer, fmt, langButton, teamVar } from './app.js';
 import { Bots } from './bots.js';
 import { CONTRACT_ID } from './config.js';
-import { t } from './i18n.js';
+import { lang, t } from './i18n.js';
 import { chameleon } from './art.js';
 import { scene } from './scene.js';
-import { h, mount, moveIcon } from './ui.js';
-
-const LOOKBACK = 8000; // ledgers, about 11 hours
+import { Live } from './live.js';
+import { board } from './board.js';
+import { lanes } from './lanes.js';
+import { howTo } from './next.js';
+import { h, mount } from './ui.js';
 
 export async function screenPage(id, page) {
   const host = existingWallet('host');
-  const bots = new Bots(id);
+  const live = new Live(id);
+  const bots = new Bots(id, live);
   const names = new Map();
   const out = new Set();
   const refs = {};
@@ -66,17 +69,18 @@ export async function screenPage(id, page) {
     }
   }
 
+  const average = (stage, r) => t.average[stage]((r / 10).toLocaleString(lang, { maximumFractionDigits: 1 }));
+
   function clashLine(stage, d) {
     const team = (c, ...rest) => h('span', { class: 'duel', style: teamVar(c) }, h('b', {}, t.colors[c]), rest);
     if (stage === STAGE.HAWK) {
       if (d.color_a === NONE) return h('p', { class: 'duel' }, t.noneSafe);
-      return h('div', { class: 'row' }, h('span', { class: 'duel', style: teamVar(d.color_a) }, h('b', {}, t.safe(t.colors[d.color_a], d.result_a))), h('strong', {}, t.joinThem(d.converted)));
+      return h('div', { class: 'row' }, h('span', { class: 'duel', style: teamVar(d.color_a) }, h('b', {}, t.safe(t.colors[d.color_a], d.result_a))), h('strong', {}, d.converted ? t.joinThem(d.converted) : t.allSafe));
     }
     const tie = d.winner === NONE;
     const [w, l, rw, rl] = d.winner === d.color_b ? [d.color_b, d.color_a, d.result_b, d.result_a] : [d.color_a, d.color_b, d.result_a, d.result_b];
-    const show = (c, r) => (stage === STAGE.FLY ? team(c, t.hits(r)) : team(c, r !== NONE && moveIcon(r), t.places[STAGE.DUEL][r] ?? t.noVotes));
-    const verb = tie ? '=' : stage === STAGE.FLY || rl === NONE ? '>' : t.beats[rw];
-    return h('div', { class: 'row' }, show(w, rw), verb, show(l, rl), h('strong', {}, tie ? t.tie : t.change(d.converted)));
+    const show = (c, r) => team(c, average(stage, r));
+    return h('div', { class: 'row' }, show(w, rw), tie ? '=' : '>', show(l, rl), h('small', {}, t.perPet), h('strong', {}, tie ? t.tie : t.change(d.converted)));
   }
 
   function jungle(g) {
@@ -97,7 +101,12 @@ export async function screenPage(id, page) {
     }
     if (refs.round === g.round && g.status === STATUS.PLAYING) return;
     refs.round = g.round;
-    showStage(g);
+    const colors = g.players.map((p, i) => (refs.pets[i].color < 0 ? p.color : refs.pets[i].color));
+    showStage(g, colors);
+    settleTeams(g);
+  }
+
+  function settleTeams(g) {
     g.players.forEach((p, i) => {
       const pet = refs.pets[i];
       if (pet.color === p.color) return;
@@ -113,29 +122,46 @@ export async function screenPage(id, page) {
       const points = g.players.reduce((s, p) => s + (p.color === c ? 1 + p.points : 0), 0);
       l.head.replaceChildren(...(n ? [`${t.colors[c]} ${n}`, h('small', {}, t.points(points))] : []));
     });
-    refs.foot.replaceChildren(...(g.last.clashes.length ? g.last.clashes.map((d) => clashLine(g.last.stage, d)) : [h('p', { class: 'duel' }, t.stageHelp[g.stage])]));
+    refs.foot.replaceChildren(...(g.last.clashes.length ? g.last.clashes.map((d) => clashLine(g.last.stage, d)) : [h('p', { class: 'duel' }, t.whoWins[g.stage])]));
   }
 
   /** Shows how the last stage ended for a few seconds, then the current one. */
-  function showStage(g) {
+  async function showStage(g, before) {
     const over = g.status !== STATUS.PLAYING;
     const past = g.last.stage !== NONE;
-    refs.resultUntil = past ? now() + 6 : 0;
-    const { stage, spot, clashes } = g.last;
-    refs.title.textContent = past ? t.landed[stage]?.(t.places[stage][spot]) ?? t.stages[stage] : '';
-    refs.stage.replaceChildren(past ? scene(stage, { spot: spot === NONE ? null : spot, clashes }) : '');
+    refs.resultUntil = past ? (over ? now() + 10 : startOf(g) - LEARN_SECS) : 0;
+    refs.sealed = 0;
+    refs.title.textContent = past ? t.stages[g.last.stage] : '';
+    refs.stage.replaceChildren(past ? scene(g.last.stage) : '');
     refs.shown = past || over ? null : undefined;
+    refs.lanes = null;
+    if (!past) return;
+    const round = over ? g.round : g.round - 1;
+    try {
+      const scores = await api.scores(id, round, before.length);
+      if (refs.round === g.round && refs.shown === null) refs.stage.replaceChildren(board(g.last.stage, before, g.players.map((p) => p.color), scores));
+    } catch (e) { console.warn(e); }
   }
 
   function clock(g) {
     if (refs.shown !== g.round && now() > refs.resultUntil) {
       refs.shown = g.round;
       refs.title.textContent = `${t.round(g.round, g.settings.max_rounds)} · ${t.stages[g.stage]}`;
-      refs.stage.replaceChildren(scene(g.stage));
+      refs.stage.replaceChildren(h('div', { class: 'lesson' }, scene(g.stage), howTo(g.stage)));
+      refs.lanes = null;
     }
-    const left = Number(g.vote_ends) - now();
-    refs.phase.textContent = left > 0 ? `${t.voteNow[g.stage]} · ${Math.ceil(left)}` : t.opening;
-    refs.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, left / Number(g.settings.vote_secs)))})`;
+    const wait = startOf(g) - now();
+    if (wait <= 0 && refs.shown === g.round && live.round === g.round && live.players.size) {
+      if (!refs.lanes) {
+        refs.lanes = lanes(g.players.map((p) => ({ color: p.color, name: names.get(p.addr) ?? '' })), g.stage);
+        refs.stage.replaceChildren(refs.lanes.el);
+      }
+      refs.lanes.move((i) => live.where(i));
+    }
+    const left = wait + STAGE_SECS[g.stage];
+    refs.phase.textContent = wait > 0 ? `${refs.shown === g.round ? t.startsIn : t.nextIn} ${Math.ceil(wait)}`
+      : left > 0 && !refs.sealed ? `${t.voteNow[g.stage]} · ${Math.ceil(left)}` : now() < Number(g.vote_ends) ? t.ready(refs.sealed, g.players.length) : t.opening;
+    refs.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, wait > 0 ? wait / BREAK_SECS : left / STAGE_SECS[g.stage]))})`;
   }
 
   function final(g) {
@@ -156,14 +182,17 @@ export async function screenPage(id, page) {
 
   let current = null;
   const ticker = setInterval(() => { if (view === 'jungle' && current?.status === STATUS.PLAYING) clock(current); }, 250);
-  page.onleave = () => clearInterval(ticker);
+  page.onleave = () => { clearInterval(ticker); bots.stop(); live.close(); };
 
   let settling = false;
   const settle = async (g) => {
     if (settling || !isHost(g)) return;
     settling = true;
     try {
-      if (g.status === STATUS.PLAYING && now() > Number(g.vote_ends) + 3) await api.resolve(host, id);
+      if (g.status === STATUS.PLAYING) {
+        if (now() > Number(g.vote_ends) + 3) await api.resolve(host, id);
+        else if (refs.sealed === g.players.length && now() < Number(g.vote_ends)) await api.close(host, id);
+      }
       if (g.status === STATUS.FINISHED) {
         const next = g.players.findIndex((p) => !p.paid && shareOf(g, p) > 0n);
         if (next >= 0) await api.pay(host, id, next, PAY_BATCH);
@@ -183,9 +212,12 @@ export async function screenPage(id, page) {
       } else {
         if (!names.size) (await api.joined(id, fromLedger)).forEach((p) => names.set(p.player, p.name));
         if (!page.alive) break;
-        if (g.status === STATUS.PLAYING) { jungle(g); bots.tick(g); settle(g); }
+        if (g.status === STATUS.PLAYING) {
+          jungle(g); bots.tick(g); settle(g);
+          if (now() < Number(g.vote_ends)) refs.sealed = (await api.votes(id)).filter(Boolean).length;
+        }
         if (g.status === STATUS.FINISHED) {
-          if (view === 'jungle') { jungle(g); refs.phase.textContent = t.wins(t.colors[g.winner_color]); settle(g); await sleep(3500); if (!page.alive) break; }
+          if (view === 'jungle') { jungle(g); refs.phase.textContent = t.wins(t.colors[g.winner_color]); settle(g); await sleep(8000); if (!page.alive) break; }
           final(g); settle(g);
         }
         if (g.status === STATUS.REFUNDED) {
