@@ -6,7 +6,7 @@
 }
 * { box-sizing: border-box; margin: 0; }
 body { min-height: 100dvh; }
-#app { min-height: 100dvh; display: grid; }
+#app { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1fr); }
 h1, h2, .big { font-weight: 800; line-height: 1; letter-spacing: -0.02em; text-wrap: balance; }
 button, input, select { font: inherit; color: inherit; }
 button, .btn {
@@ -30,7 +30,8 @@ a { color: inherit; }
 
 /* Home */
 .home { padding: clamp(24px, 6vw, 72px); display: grid; gap: 40px; align-content: center; max-width: 1080px; margin: auto; width: 100%; }
-.home h1 { font-size: clamp(3.4rem, 15vw, 9rem); }
+.home > * { min-width: 0; }
+.home h1 { font-size: clamp(2.6rem, 14vw, 9rem); }
 .home .tag { font-size: clamp(1.3rem, 3.4vw, 2rem); font-weight: 700; max-width: 22ch; line-height: 1.15; }
 .home p { max-width: 56ch; }
 .parade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4%; max-width: 620px; }
