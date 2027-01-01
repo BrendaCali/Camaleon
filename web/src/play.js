@@ -11,7 +11,9 @@ import { Live } from './live.js';
 import { liveRivals } from './pack.js';
 import { CHANGE_SECS, COUNT_SECS, LAST_SECS, board, finalCount, score as scoreOf } from './board.js';
 import { countdown, howTo, meanwhile } from './next.js';
+import { linked } from './purse.js';
 import { h, mount } from './ui.js';
+import { w } from './words.js';
 
 const READY_SECS = 3;
 const SEND_SECS = 6; // room for the sealed score to reach the ledger
@@ -147,13 +149,13 @@ export async function playPage(id, page) {
     if (since < CHANGE_SECS + COUNT_SECS) return show('count', p.color, finalCount(g.players.map((x) => x.color), g.winner_color, who.who, who.me));
     const prize = shareOf(g, p);
     const addr = me.publicKey();
-    const dest = h('input', { placeholder: 'G…', autocomplete: 'off', spellcheck: 'false' });
+    const dest = h('input', { placeholder: 'G…', autocomplete: 'off', spellcheck: 'false', value: linked()?.address ?? '' });
     const msg = h('p', { class: 'err', role: 'alert' });
     const btn = h('button', { type: 'submit' }, t.send);
     show(`end${p.paid}`, p.color, pet(p.color), h('p', { class: 'big' }, t.wins(t.colors[g.winner_color])),
       prize > 0n ? [h('p', {}, t.youGot), h('p', { class: 'money' }, fmt(prize)), h('p', {}, `XLM · ${t.points(sharesOf(g, p))}`), !p.paid && h('p', {}, t.payComing)]
         : h('p', {}, p.played ? t.notWinner(t.colors[p.color]) : t.noPrize),
-      h('a', { href: explorer('account', addr), target: '_blank', rel: 'noopener' }, t.yourWallet),
+      h('p', { class: 'row' }, h('a', { href: '#/billetera', target: '_top' }, w.open), h('a', { href: explorer('account', addr), target: '_blank', rel: 'noopener' }, w.history)),
       p.paid && h('details', {}, h('summary', {}, t.sendOut), h('form', {
         class: 'stack',
         onsubmit: async (e) => {

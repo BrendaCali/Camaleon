@@ -3,10 +3,10 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { readMoves, unpack } from '../src/live.js';
 import { leap, newRun, scoreOf, step } from '../src/run.js';
-import { standings } from '../src/stats.js';
+import { standings, winnersOf } from '../src/stats.js';
 import { track } from '../src/track.js';
 import { addUp, rain, worth } from '../src/orchard.js';
-import { MAX_SCORE, botScore, newSalt, sealOf, shareOf, stageAfter } from '../src/game.js';
+import { MAX_SCORE, UNIT, botScore, newSalt, sealOf, shareOf, stageAfter, toStroops } from '../src/game.js';
 
 test('seal matches the byte layout used by the contract', () => {
   const salt = new Uint8Array(32).fill(7);
@@ -129,4 +129,19 @@ test('the fruit rain is the same for everybody, and its points follow the rules'
   assert.deepEqual([{ kind: 'fruit' }, { kind: 'bottle', away: 0 }, { kind: 'bottle', away: 2 }, { kind: 'chili' }].map(worth), [1, 2, -1, -1]);
   assert.equal(addUp(0, { kind: 'chili' }), 0);
   assert.equal(addUp(99, { kind: 'bottle', away: 0 }), 100);
+});
+
+test('amounts are read exactly, with a comma or a point', () => {
+  assert.equal(toStroops('12.5'), 125_000_000n);
+  assert.equal(toStroops(' 12,5 '), 125_000_000n);
+  assert.equal(toStroops('0.0000001'), 1n);
+  assert.equal(toStroops('5000'), 5000n * UNIT);
+  for (const bad of ['', '0', '0,0', '-3', '1e3', '1.23456789', '1.000,5', 'diez']) assert.equal(toStroops(bad), null, bad);
+});
+
+test('the estimate of winners matches what the contract does', () => {
+  // 13 players in 4 teams: 4 winners, and half of 3, 3 and 3 rounded up.
+  assert.equal(winnersOf(13, 4), 10);
+  assert.equal(winnersOf(4, 2), 3);
+  assert.equal(winnersOf(40, 4), 25);
 });

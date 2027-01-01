@@ -276,15 +276,58 @@ export async function syncClock() {
 }
 export const now = () => Date.now() / 1000 + skew;
 
-/** Plain payment, used to move a prize out of the phone's test wallet. */
-export async function sendOut(from, destination, stroops) {
-  try { await server.getAccount(destination); } catch { await fund(destination); }
-  const source = await accountOf(from);
+/** "12.5" or "12,5" in stroops. `null` if it is not an amount. */
+export function toStroops(text) {
+  const m = /^(\d{1,9})(?:[.,](\d{1,7}))?$/.exec(String(text).trim());
+  if (!m) return null;
+  const n = BigInt(m[1]) * UNIT + BigInt((m[2] ?? '').padEnd(7, '0'));
+  return n > 0n ? n : null;
+}
+
+/** What an account must keep: the network's minimum, and some change for fees. */
+export const RESERVE = 2n * UNIT;
+
+/** XLM of an account, in stroops. `null` if it does not exist on testnet yet. */
+export async function balanceOf(address) {
+  for (let i = 0; ; i++) {
+    try { return (await server.getAccountEntry(address)).balance; }
+    catch (e) {
+      // The public RPC sometimes misses an account that is there, so ask twice.
+      if (i >= 1) { if (/not found/i.test(e.message)) return null; throw e; }
+    }
+    await sleep(800);
+  }
+}
+
+/** A payment of test XLM, still to be signed. */
+export async function paymentTx(from, destination, stroops) {
+  if (await balanceOf(destination) == null) await fund(destination);
+  const source = await accountOf({ publicKey: () => from });
   const s = String(stroops).padStart(8, '0');
   const amount = `${s.slice(0, -7)}.${s.slice(-7)}`;
-  const tx = new TransactionBuilder(source, { fee: MAX_FEE, networkPassphrase: PASSPHRASE })
-    .addOperation(Operation.payment({ destination, asset: Asset.native(), amount })).setTimeout(60).build();
+  return new TransactionBuilder(source, { fee: MAX_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.payment({ destination, asset: Asset.native(), amount })).setTimeout(180).build();
+}
+
+/** Moves XLM out of one of this browser's wallets. */
+export async function sendOut(from, destination, stroops) {
+  const tx = await paymentTx(from.publicKey(), destination, stroops);
   tx.sign(from);
+  return submit(tx);
+}
+
+/** Sends a transaction that another wallet signed. */
+export const submitSigned = (signedXdr) => submit(TransactionBuilder.fromXDR(signedXdr, PASSPHRASE));
+
+/** Free test XLM. The faucet pays each account only once, so from the second
+ *  time on a new account asks for it and hands everything over. */
+export async function topUp(address) {
+  if (await balanceOf(address) == null) return fund(address);
+  const helper = Keypair.random();
+  await fund(helper.publicKey());
+  const tx = new TransactionBuilder(await accountOf(helper), { fee: MAX_FEE, networkPassphrase: PASSPHRASE })
+    .addOperation(Operation.accountMerge({ destination: address })).setTimeout(60).build();
+  tx.sign(helper);
   return submit(tx);
 }
 

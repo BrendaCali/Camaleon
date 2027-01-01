@@ -13,3 +13,9 @@ export function standings({ players, last, totals }) {
     total: Math.round(total / 100),
   })).sort((a, b) => totals[b.color] - totals[a.color]);
 }
+
+/** How many end up in the winning colour: its team, and half of every other one. */
+export function winnersOf(people, teams) {
+  const size = (i) => Math.floor(people / teams) + (i < people % teams ? 1 : 0);
+  return Array.from({ length: teams }, (_, i) => (i ? Math.ceil(size(i) / 2) : size(0))).reduce((a, b) => a + b, 0);
+}

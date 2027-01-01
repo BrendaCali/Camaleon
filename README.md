@@ -59,6 +59,17 @@ cargo test                    # contract tests, from the repository root (Rust 1
 stellar contract build        # builds the contract (Stellar CLI 30+, target wasm32v1-none)
 ```
 
+## The wallet
+
+Nobody needs to install anything. **Wallet** creates two test wallets in the browser, with free test XLM:
+
+- **To play**: prizes arrive here.
+- **To organize**: the prize of your event leaves from here.
+
+Each one shows its balance, read from Stellar, and has two buttons. **Deposit** adds free test XLM, or shows a QR code and the address. **Send** moves money to any Stellar address. You can also connect [Varial](https://www.npmjs.com/package/@stellar/varial-sdk) (formerly Freighter), or save the address of another wallet, to take your prizes there.
+
+When you create a game, the page shows what you have, what you will have left and about how much each winner would get. It doesn't let you lock a prize you can't pay.
+
 ## Rules
 
 The organizer approves the player list, and it can't change after that. Colours are dealt at random, in even teams. The race has three stretches (or six or nine). Everybody starts each one at the same second, with the same obstacles and the same fruit. The game runs on each phone, so a slow connection is no disadvantage.
@@ -128,6 +139,9 @@ We also tried to cheat against the deployed contract. These calls were simulated
 | `contracts/camaleon/src/lib.rs` | The contract |
 | `contracts/camaleon/src/test.rs` | 31 tests, including cheating attempts |
 | `web/src/game.js` | Contract calls, shared by the pages and the simulator |
+| `web/src/home.js`, `web/src/start.js` | Home page; creating a game and joining one |
+| `web/src/purse.js`, `web/src/walletpage.js` | The wallets: balance, deposits, sending and connecting your own |
+| `web/src/shell.js`, `web/src/words.js` | The bars around those pages, and their texts in both languages |
 | `web/src/screen.js` | Big screen and organizer controls |
 | `web/src/play.js` | The phone |
 | `web/src/hunt.js`, `race.js`, `fruits.js` | The three stretches |
@@ -151,7 +165,9 @@ There is no backend of our own. The pages read and write Stellar directly, and l
 - In **Practice**, the other runners are made up.
 - The demo's 12 players are bots with random scores. They are labelled as simulated and sign real testnet transactions.
 - The prize is testnet XLM. The contract accepts any Stellar asset contract, but the pages only offer XLM.
-- The page creates a test wallet in the browser. Clearing browser data loses it. Players can send their prize to another Stellar address. Connecting an existing wallet is not built yet.
+- The page creates its test wallets in the browser, and their keys stay there without encryption. Clearing browser data loses them. That is fine for test money only.
+- Matches are always signed by those wallets, so nobody has to approve a window in the middle of a race. Your own wallet is for moving money in and out.
+- Connecting Varial and depositing from it follows its official SDK, but we have not tried it with the real extension yet. Without the extension, the page says so and offers to paste an address.
 - One person with several phones could join several times. The organizer's approval of the list is the only defence.
 - Starting colours use the network's own randomness, which is fine for small prizes and not for large ones.
 - The last player to open a score could decide not to, which changes that stage's random seed. That score then counts as zero.
