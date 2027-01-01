@@ -8,11 +8,32 @@ Built for Stellar Hacks: Full Orbit. **Testnet only, not audited, no real money.
 
 **Play it: https://brendacali.github.io/Camaleon/** (press **Watch a demo**)
 
+<p>
+  <img src="docs/img/race.png" alt="The fruit rain on the big screen: every player live, and the four teams below" width="70%">
+  <img src="docs/img/phone.png" alt="The obstacle stretch on a phone, running with the red power" width="21%">
+</p>
+
+| Joining with a QR code | After the game, the winning team is paid |
+|---|---|
+| ![The lobby: a QR code, the prize and the players who joined](docs/img/lobby.png) | ![The final screen: the winning colour and what each player received](docs/img/paid.png) |
+
+Real screenshots: three from testnet demos with 12 simulated players, and the phone in **Practice**, where the other runners are made up.
+
 ## Who it is for
 
 Communities, universities and meetups that want the whole room to take part. A raffle has one winner and everybody else watches. Here nobody is eliminated: everybody plays all the games, and even if your team loses you may end up in the winning one.
 
 Entry is always free and the organizer provides the prize. It is not a betting product.
+
+## What is different
+
+| | A usual raffle | A usual quiz game | Camaleón |
+|---|---|---|---|
+| Who takes part | Everybody waits, one person wins | Everybody plays | Everybody plays, until the end |
+| Who gets the prize | One person | Usually the top few | A whole team, by points |
+| Where the prize is before the game | With the organizer | With the organizer | Locked in a contract |
+| Who hands it out | The organizer | The organizer | The contract, and anyone can trigger it |
+| Can you check the result? | You trust the organizer | You trust the platform | Anyone can recompute it from public data |
 
 ## How to run
 
@@ -80,12 +101,32 @@ A simulated game with 40 players, the maximum. All 40 scores of each stage were 
 | Fruit rain settled, colours changed | [`fa1f421c…`](https://stellar.expert/explorer/testnet/tx/fa1f421c3f2df7eb9e147df23d3e28fa0c09c0bf4822317175ae6b3b871f1e23) |
 | First payment batch | [`13889378…`](https://stellar.expert/explorer/testnet/tx/138893782864685c8c4415edef0d2c35b31f8dc5f1e3420f785b5875780fa3bc) |
 
+### Following the money
+
+On 1 January 2027 we ran a short scripted game with 4 simulated players and a prize of 100 test XLM, and read every balance before and after:
+
+| Step | Result | Transaction |
+|---|---|---|
+| Prize locked | The contract's balance went up by exactly 100 XLM | [`c8d2d06d…`](https://stellar.expert/explorer/testnet/tx/c8d2d06d14af72488f61a21b975fa9e1552f4e54175d6e34c3c76fadd1d563f0) |
+| Game settled | 5 shares of 20 XLM each | [`e0227896…`](https://stellar.expert/explorer/testnet/tx/e022789601edbc89f86537421c56d90ffa27c548e9616eaa4e1334d0f37e32a5) |
+| Prize paid | The three winners received 40, 40 and 20 XLM, and the contract kept nothing | [`cbc2a32c…`](https://stellar.expert/explorer/testnet/tx/cbc2a32c5fa5684cfda6ba5bbc6c38853cf71fc6a1de250e89607271f0a672e7) |
+
+We also tried to cheat against the deployed contract. These calls were simulated on testnet, so they left no transaction, and the contract refused them all. `cargo test` covers each one:
+
+| Attempt | Answer | Test |
+|---|---|---|
+| The organizer takes the prize back during a game | Error 14, `NotAbandoned` | `host_cannot_take_the_prize_during_a_game` |
+| Asking for the payment before the end | Error 3, `WrongStatus` | `cannot_be_paid_twice_or_early` |
+| Asking for the payment twice | Nobody is paid again | `cannot_be_paid_twice_or_early` |
+| Changing a score after sealing it | Error 11, `VoteMismatch` | `sealed_vote_cannot_change` |
+| Sending an impossible score | Error 12, `BadScore` | `scores_over_the_limit_are_rejected` |
+
 ## Code map
 
 | Path | What is there |
 |---|---|
 | `contracts/camaleon/src/lib.rs` | The contract |
-| `contracts/camaleon/src/test.rs` | 29 tests, including cheating attempts |
+| `contracts/camaleon/src/test.rs` | 31 tests, including cheating attempts |
 | `web/src/game.js` | Contract calls, shared by the pages and the simulator |
 | `web/src/screen.js` | Big screen and organizer controls |
 | `web/src/play.js` | The phone |
@@ -106,7 +147,7 @@ There is no backend of our own. The pages read and write Stellar directly, and l
 ## What is simulated, and known limits
 
 - **Scores are reported by the players' phones.** Somebody who can program could send a false one. The contract rejects impossible scores (over 40 flies, 100% of the way or 100 fruit points), so a cheater counts as one very good player, no more. That is fine for small event prizes and not for large ones.
-- **Live positions are only for show.** They carry the game number, the player's place in the list how far it has got and, in the fruit rain, where it stands, with no names or wallets. Anybody could read or fake them, but scores and prizes come only from the contract. The live count of flies and fruit comes from them too. If the relays fail, you run without seeing the others, and the table after each stretch still comes from Stellar. A phone shows up to 10 rivals; the big screen shows everybody.
+- **Live positions are only for show.** They carry the game number, the player's place in the list, how far it has got and, in the fruit rain, where it stands, with no names or wallets. Anybody could read or fake them, but scores and prizes come only from the contract. The live count of flies and fruit comes from them too. If the relays fail, you run without seeing the others, and the table after each stretch still comes from Stellar. A phone shows up to 10 rivals; the big screen shows everybody.
 - In **Practice**, the other runners are made up.
 - The demo's 12 players are bots with random scores. They are labelled as simulated and sign real testnet transactions.
 - The prize is testnet XLM. The contract accepts any Stellar asset contract, but the pages only offer XLM.
