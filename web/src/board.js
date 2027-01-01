@@ -9,7 +9,7 @@ export function board(stage, before, after, scores, mine = null) {
   const teams = teamStats(stage, before, after, scores);
   return h('ul', { class: 'board' }, teams.map((x) => {
     const change = x.now - x.ran;
-    const did = stage === STAGE.FLY ? t.eachAte(x.average.toLocaleString(lang, { maximumFractionDigits: 1 })) : stage === STAGE.RACE ? t.ofTheWay : t.arrived(x.sum, x.ran);
+    const did = stage === STAGE.FLY ? t.eachAte(x.average.toLocaleString(lang, { maximumFractionDigits: 1 })) : t.ofTheWay;
     return h('li', { class: x.color === mine ? 'mine' : '', style: teamVar(x.color) },
       h('div', { class: 'face' }, chameleon('cham', x.color)),
       h('div', { class: 'line' }, h('strong', {}, t.colors[x.color]), h('b', {}, t.pets(x.now)), change !== 0 && h('em', {}, change > 0 ? `+${change}` : `−${-change}`)),

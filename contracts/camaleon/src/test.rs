@@ -6,7 +6,7 @@ use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::IntoVal;
 
 const PRIZE: i128 = 30_000_000;
-// Valid scores in the fly and colour stages.
+// Valid scores in both stages.
 const GOOD: u32 = 12;
 const POOR: u32 = 5;
 
@@ -147,7 +147,7 @@ fn scores_over_the_limit_are_rejected() {
 fn losers_change_colour_and_stay() {
     let t = setup();
     let (id, _) = t.started(16, 2, 8);
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     t.round(id, |color, _| Some(if color == 0 { GOOD } else { POOR }));
     let g = t.c.get_game(&id);
     assert_eq!(g.players.len(), 16);
@@ -165,7 +165,7 @@ fn losers_change_colour_and_stay() {
 fn tie_changes_nobody() {
     let t = setup();
     let (id, _) = t.started(8, 2, 8);
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     let before = colors_of(&t.c.get_game(&id));
     t.round(id, |_, _| Some(POOR));
     let g = t.c.get_game(&id);
@@ -201,56 +201,18 @@ fn players_who_send_nothing_count_as_zero() {
 }
 
 #[test]
-fn stages_alternate_and_the_hawk_is_last() {
-    let t = setup();
-    let (id, _) = t.started(8, 4, 5);
-    let mut seen = std::vec![];
-    while t.c.get_game(&id).status == Status::Playing {
-        seen.push(t.c.get_game(&id).stage);
-        t.stage(id, CAMO); // a tie, so that every round is played
-        t.round(id, |_, _| Some(POOR));
-    }
-    assert_eq!(seen, [FLY, CAMO, FLY, CAMO, HAWK]);
-}
-
-#[test]
-fn hawk_moves_exactly_the_caught_players() {
-    for s in 0..8u32 {
+fn stages_alternate_and_the_race_is_last() {
+    let all: [&[u32]; 4] = [&[RACE], &[FLY, RACE], &[FLY, RACE, RACE], &[FLY, RACE, FLY, RACE]];
+    for stages in all {
         let t = setup();
-        let (id, _) = t.started(16, 4, 1);
-        let before = t.c.get_game(&id);
-        assert_eq!(before.stage, HAWK);
-        let pick = |i: u32| if i == s { None } else { Some(((i * 7 + s) % 3).min(1)) };
-        t.round(id, |_, i| pick(i));
-        let g = t.c.get_game(&id);
-        let d = g.last.clashes.get_unchecked(0);
-        let mut moved = 0;
-        for i in 0..16 {
-            let (old, new) = (before.players.get_unchecked(i).color, g.players.get_unchecked(i).color);
-            let caught = pick(i) != Some(1);
-            assert_eq!(new, if caught && d.winner != NONE { d.winner } else { old });
-            moved += (old != new) as u32;
+        let (id, _) = t.started(8, 4, stages.len() as u32);
+        let mut seen = std::vec![];
+        while t.c.get_game(&id).status == Status::Playing {
+            seen.push(t.c.get_game(&id).stage);
+            t.round(id, |_, _| Some(POOR)); // a tie, so that every round is played
         }
-        assert_eq!(d.converted, moved);
-        let safe = |c: u32| {
-            (0..16u32)
-                .filter(|i| before.players.get_unchecked(*i).color == c && pick(*i) == Some(1))
-                .count() as u32
-        };
-        assert_eq!(d.result_a, (0..4).map(safe).max().unwrap());
+        assert_eq!(seen, stages);
     }
-}
-
-#[test]
-fn nobody_hides_so_nobody_wins_the_hawk() {
-    let t = setup();
-    let (id, _) = t.started(8, 2, 8);
-    t.stage(id, HAWK);
-    let before = colors_of(&t.c.get_game(&id));
-    t.round(id, |_, _| None);
-    let g = t.c.get_game(&id);
-    assert_eq!(colors_of(&g), before);
-    assert_eq!(g.last.clashes.get_unchecked(0).winner, NONE);
 }
 
 #[test]
@@ -259,10 +221,10 @@ fn winning_team_takes_the_whole_prize_by_points() {
     let (id, list) = t.started(12, 2, 3);
     // Team 0 wins two duels, then a tie ends the game: 6 -> 9 -> 11 players.
     for _ in 0..2 {
-        t.stage(id, CAMO);
+        t.stage(id, RACE);
         t.round(id, |color, _| Some(if color == 0 { GOOD } else { POOR }));
     }
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     t.round(id, |_, _| Some(POOR));
     let g = t.c.get_game(&id);
     assert_eq!((g.status, g.winner_color, count_color(&g, 0)), (Status::Finished, 0, 11));
@@ -282,7 +244,7 @@ fn winning_team_takes_the_whole_prize_by_points() {
 fn equal_teams_are_decided_by_points() {
     let t = setup();
     let (id, _) = t.started(8, 2, 1);
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     t.env.as_contract(&t.c.address, || {
         let mut g = load(&t.env, id).unwrap();
         let i = g.players.iter().position(|p| p.color == 1).unwrap() as u32;
@@ -299,7 +261,7 @@ fn equal_teams_are_decided_by_points() {
 fn a_team_that_never_voted_cannot_win() {
     let t = setup();
     let (id, _) = t.started(8, 2, 1);
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     // Team 0 is alone in voting, with one player. The others never do.
     let g = t.c.get_game(&id);
     let one = g.players.iter().position(|p| p.color == 0).unwrap() as u32;
@@ -329,7 +291,7 @@ fn four_colours_random_votes_always_balance() {
 fn only_players_who_voted_share_the_prize() {
     let t = setup();
     let (id, list) = t.started(4, 2, 1);
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     t.round(id, |_, i| if i == 0 { None } else { Some(POOR) });
     t.c.pay(&id, &0, &4);
     let g = t.c.get_game(&id);
@@ -377,7 +339,7 @@ fn outcome_does_not_depend_on_who_or_when_resolves() {
         t.c.resolve(&id);
         colors_of(&t.c.get_game(&id))
     };
-    for stage in [FLY, CAMO, HAWK] {
+    for stage in [FLY, RACE] {
         assert_eq!(run(0, stage), run(500, stage));
     }
 }
@@ -516,7 +478,7 @@ fn cannot_be_paid_twice_or_early() {
     let t = setup();
     let (id, list) = t.started(4, 2, 1);
     assert_eq!(t.c.try_pay(&id, &0, &4), Err(Ok(Error::WrongStatus)));
-    t.stage(id, CAMO);
+    t.stage(id, RACE);
     t.round(id, |_, _| Some(POOR));
     assert_eq!(t.c.pay(&id, &0, &4), 2);
     assert_eq!(t.c.pay(&id, &0, &4), 0);

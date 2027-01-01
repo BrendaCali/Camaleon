@@ -39,7 +39,7 @@ export function readMoves(json) {
   try {
     const [round, list] = JSON.parse(json);
     if (!Number.isInteger(round) || !Array.isArray(list) || list.length > 40) return null;
-    const ok = list.every((m) => Array.isArray(m) && m.every(Number.isInteger) && m[0] >= 0 && m[0] < 40 && m[1] >= 0 && m[1] <= 1000 && m[2] >= 0 && m[2] <= 3);
+    const ok = list.every((m) => Array.isArray(m) && m.every(Number.isInteger) && m[0] >= 0 && m[0] < 40 && m[1] >= 0 && m[1] <= 1000 && m[2] >= 0 && m[2] <= 2);
     return ok ? { round, list } : null;
   } catch { return null; }
 }
@@ -109,11 +109,11 @@ export class Live {
   where(index) {
     const p = this.players.get(index);
     if (!p) return null;
-    const ahead = p.state === MOVE.OUT || p.state === MOVE.DONE ? 0 : p.speed * Math.min(900, performance.now() - p.at);
+    const ahead = p.state === MOVE.DONE ? 0 : p.speed * Math.min(900, performance.now() - p.at);
     return { pos: Math.min(1, p.pos + ahead), state: p.state };
   }
 
   close() { this.open = false; RELAYS.forEach((_, i) => this.sockets[`raw${i}`]?.close()); }
 }
 
-export const MOVE = { RUN: 0, UP: 1, OUT: 2, DONE: 3 };
+export const MOVE = { RUN: 0, UP: 1, DONE: 2 };

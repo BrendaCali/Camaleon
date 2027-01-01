@@ -11,8 +11,8 @@ export function teamStats(stage, before, after, scores) {
   }).filter((x) => x.ran || x.now);
   const total = teams.reduce((a, x) => a + x.average, 0);
   for (const x of teams) {
-    // Flies: share of the total. Obstacles: how far. Hawk: how many got there.
-    x.percent = Math.round(stage === STAGE.RACE ? x.average : stage === STAGE.HAWK ? x.average * 100 : total ? (x.average / total) * 100 : 0);
+    // Flies: share of the total. Obstacles: how far.
+    x.percent = Math.round(stage === STAGE.RACE ? x.average : total ? (x.average / total) * 100 : 0);
   }
   return teams.sort((a, b) => b.now - a.now || b.percent - a.percent);
 }

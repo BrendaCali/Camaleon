@@ -1,5 +1,5 @@
 // What waits on the way. It comes from a seed, so the whole match gets the same.
-export const LENGTH = 19_000; // pixels to the end of the obstacle stretch
+export const LENGTH = 16_000; // pixels to the end of the obstacle stretch
 
 /** Small seeded generator, so everybody in a match gets the same track. */
 export function dice(seed) {
@@ -54,18 +54,4 @@ export function track(seed) {
     at += 1060;
   }
   return list;
-}
-
-/** When the hawk is away, about to look, and looking, in ms from the start. */
-export function hawkPlan(seed) {
-  const roll = dice(seed);
-  const plan = [];
-  const add = (state, ms) => { const from = plan.at(-1)?.to ?? 0; plan.push({ state, from, to: from + ms }); };
-  add('away', 1400);
-  while (plan.at(-1).to < 15_000) {
-    add('warn', 550);
-    add('look', 800 + roll() * 500);
-    add('away', 900 + roll() * 800);
-  }
-  return plan;
 }

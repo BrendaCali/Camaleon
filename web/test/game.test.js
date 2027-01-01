@@ -4,8 +4,8 @@ import test from 'node:test';
 import { readMoves, unpack } from '../src/live.js';
 import { leap, newRun, scoreOf, step } from '../src/run.js';
 import { teamStats } from '../src/stats.js';
-import { hawkPlan, track } from '../src/track.js';
-import { MAX_SCORE, botScore, newSalt, sealOf, shareOf } from '../src/game.js';
+import { track } from '../src/track.js';
+import { MAX_SCORE, botScore, newSalt, sealOf, shareOf, stageAfter } from '../src/game.js';
 
 test('seal matches the byte layout used by the contract', () => {
   const salt = new Uint8Array(32).fill(7);
@@ -92,15 +92,14 @@ test('the table after a stretch counts chameleons and scores by colour', () => {
   const [first, second] = teamStats(0, [0, 0, 1, 1], [0, 0, 0, 1], [20, 10, 6, 4]);
   assert.deepEqual([first.color, first.now, first.average, first.percent], [0, 3, 15, 75]);
   assert.deepEqual([second.color, second.now, second.average, second.percent], [1, 1, 5, 25]);
-  assert.equal(teamStats(2, [0, 0, 1], [0, 0, 0], [1, 0, 0])[0].percent, 50);
+  assert.equal(teamStats(1, [0, 0, 1], [0, 0, 0], [80, 40, 0])[0].percent, 60);
 });
 
-test('the hawk leaves everybody enough time to reach the finish', () => {
-  for (let seed = 0; seed < 300; seed++) {
-    const plan = hawkPlan(seed);
-    const free = plan.filter((p) => p.state !== 'look').reduce((s, p) => s + Math.max(0, Math.min(p.to, 12_500) - p.from), 0);
-    assert.ok(free > 4400 * 1.4);
-  }
+test('the phone announces the same next stage as the contract', () => {
+  const order = (last) => Array.from({ length: last }, (_, i) => stageAfter({ round: i + 1, settings: { max_rounds: last } }));
+  assert.deepEqual(order(2), [1, 99]);
+  assert.deepEqual(order(3), [1, 1, 99]);
+  assert.deepEqual(order(4), [1, 0, 1, 99]);
 });
 
 test('positions from a public relay are checked before use', () => {

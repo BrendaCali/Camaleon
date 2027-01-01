@@ -3,7 +3,7 @@ import { chameleon } from './art.js';
 import { MAX_SCORE, STAGE, STAGE_SECS } from './game.js';
 import { t } from './i18n.js';
 import { MOVE } from './live.js';
-import { dice, hawkPlan } from './track.js';
+import { dice } from './track.js';
 import { tag } from './trail.js';
 import { h, teamVar } from './ui.js';
 
@@ -19,19 +19,8 @@ export function botMove(stage, score, index, ms, seed) {
   if (stage === STAGE.FLY) {
     return [Math.floor(score * k) / MAX_SCORE[STAGE.FLY], k === 1 ? MOVE.DONE : MOVE.RUN];
   }
-  if (stage === STAGE.RACE) {
-    const sway = 0.04 * Math.sin(k * Math.PI * 3 + index) * k * (1 - k) * 4;
-    return [Math.max(0, (score / 100) * k + sway), k === 1 ? MOVE.DONE : Math.floor(ms / 900 + index * 0.37) % 2 ? MOVE.RUN : MOVE.UP];
-  }
-  // Runs while the hawk is away. The ones that get caught are seen on a look.
-  const plan = hawkPlan(seed);
-  const caught = score ? Infinity : plan.filter((p) => p.state === 'look')[index % 3].from + 350;
-  let ran = 0;
-  for (const p of plan) {
-    if (p.state !== 'look' && p.from < Math.min(ms, caught)) ran += (Math.min(ms, caught, p.to) - p.from) * (0.86 + (index % 4) * 0.04);
-  }
-  const pos = Math.min(1, ran / 4400);
-  return [score ? pos : Math.min(0.95, pos), ms > caught ? MOVE.OUT : pos === 1 ? MOVE.DONE : MOVE.RUN];
+  const sway = 0.04 * Math.sin(k * Math.PI * 3 + index) * k * (1 - k) * 4;
+  return [Math.max(0, (score / 100) * k + sway), k === 1 ? MOVE.DONE : Math.floor(ms / 900 + index * 0.37) % 2 ? MOVE.RUN : MOVE.UP];
 }
 
 /** Rivals of a real match, through the relays. */
@@ -45,7 +34,7 @@ export const liveRivals = (live, round, mine, colors, names = []) => ({
 /** Made-up rivals, for practice. */
 export function practiceRivals(stage, color, seed) {
   const roll = dice(seed + 7);
-  const list = Array.from({ length: 7 }, (_, index) => ({ index, name: NAMES[index], color: (color + index) % 4, score: [10 + Math.floor(roll() * 15), 45 + Math.floor(roll() * 46), Number(roll() < 0.65)][stage] }));
+  const list = Array.from({ length: 7 }, (_, index) => ({ index, name: NAMES[index], color: (color + index) % 4, score: [10 + Math.floor(roll() * 15), Math.min(100, 50 + Math.floor(roll() * 66))][stage] }));
   let start = 0;
   return {
     list,

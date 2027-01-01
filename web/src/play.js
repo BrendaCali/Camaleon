@@ -10,7 +10,7 @@ import { GAMES, GAME_SECS } from './games.js';
 import { Live } from './live.js';
 import { liveRivals } from './pack.js';
 import { board } from './board.js';
-import { countdown, howTo } from './next.js';
+import { countdown, howTo, meanwhile } from './next.js';
 import { h, mount } from './ui.js';
 
 const READY_SECS = 3;
@@ -130,11 +130,11 @@ export async function playPage(id, page) {
     const p = g.players[index];
     if (myVote?.round === g.round && myVote.state !== 'lost') {
       const { state, score } = myVote;
-      return show(`sent${g.round}${state}`, p.color, pet(p.color), h('p', { class: 'big' }, t.mine[g.stage](score)),
-        h('p', {}, h('strong', {}, state === 'sending' ? t.sealing : t.sealed)), h('p', {}, t.sealedHelp));
+      return show(`sent${g.round}${state}`, p.color, pet(p.color, 'small'), h('p', { class: 'big' }, t.mine[g.stage](score)),
+        h('p', {}, h('strong', {}, state === 'sending' ? t.sealing : t.sealed)), meanwhile(g), h('small', {}, t.sealedHelp));
     }
     if (myVote?.round === g.round || Number(g.vote_ends) - now() < READY_SECS + GAME_SECS[g.stage] + SEND_SECS) {
-      return show(`missed${g.round}`, p.color, pet(p.color), h('p', { class: 'big' }, t.missed), h('p', {}, t.missedHelp));
+      return show(`missed${g.round}`, p.color, pet(p.color, 'small'), h('p', { class: 'big' }, t.missed), h('p', {}, t.missedHelp), meanwhile(g));
     }
     playGame(g, index);
   }

@@ -74,9 +74,10 @@ export function race(color, { seed = Math.floor(Math.random() * 1e9), rivals } =
     hit() { say(t.ouch); play('bad', 90); },
     end() {
       racer.classList.add('rest');
+      if (run.far >= LENGTH) racer.classList.add('home');
       say(run.far >= LENGTH ? t.goal : t.timeUp);
       play('win');
-      setTimeout(() => finish(scoreOf(run)), 1000);
+      setTimeout(() => finish(scoreOf(run)), 1300);
     },
   };
   function jump() { if (last && leap(run)) play('lick'); }

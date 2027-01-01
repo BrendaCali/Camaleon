@@ -1,7 +1,7 @@
 // The big screen: lobby with QR, live jungle, final result. In the browser that
 // created the game it also carries the host controls.
 import QRCode from 'qrcode';
-import { BREAK_SECS, LEARN_SECS, LOOKBACK, NONE, PAY_BATCH, STAGE, STAGE_SECS, STATUS, latestLedger, now, shareOf, sleep, startOf, syncClock } from './game.js';
+import { BREAK_SECS, LEARN_SECS, LOOKBACK, NONE, PAY_BATCH, STAGE_SECS, STATUS, latestLedger, now, shareOf, sleep, startOf, syncClock } from './game.js';
 import { api, existingWallet, explorer, fmt, langButton, teamVar } from './app.js';
 import { Bots } from './bots.js';
 import { CONTRACT_ID } from './config.js';
@@ -73,10 +73,6 @@ export async function screenPage(id, page) {
 
   function clashLine(stage, d) {
     const team = (c, ...rest) => h('span', { class: 'duel', style: teamVar(c) }, h('b', {}, t.colors[c]), rest);
-    if (stage === STAGE.HAWK) {
-      if (d.color_a === NONE) return h('p', { class: 'duel' }, t.noneSafe);
-      return h('div', { class: 'row' }, h('span', { class: 'duel', style: teamVar(d.color_a) }, h('b', {}, t.safe(t.colors[d.color_a], d.result_a))), h('strong', {}, d.converted ? t.joinThem(d.converted) : t.allSafe));
-    }
     const tie = d.winner === NONE;
     const [w, l, rw, rl] = d.winner === d.color_b ? [d.color_b, d.color_a, d.result_b, d.result_a] : [d.color_a, d.color_b, d.result_a, d.result_b];
     const show = (c, r) => team(c, average(stage, r));

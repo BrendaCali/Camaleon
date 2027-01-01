@@ -11,18 +11,18 @@ export const FRIENDBOT = 'https://friendbot.stellar.org';
 export const UNIT = 10_000_000n;
 
 export const STATUS = { OPEN: 0, PLAYING: 1, FINISHED: 2, REFUNDED: 3 };
-export const STAGE = { FLY: 0, RACE: 1, HAWK: 2 };
+export const STAGE = { FLY: 0, RACE: 1 };
 /** Highest score per stage, same as `MAX_SCORE` in the contract. */
-export const MAX_SCORE = [40, 100, 1];
+export const MAX_SCORE = [40, 100];
 export const NONE = 99;
 /** The longest a stage waits for scores. It closes as soon as everyone is done. */
 export const VOTE_SECS = 110;
 /** How long each stretch lasts. */
-export const STAGE_SECS = [18, 45, 12.5];
+export const STAGE_SECS = [18, 45];
 
 const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
-/** What a simulated player gets in a stage: decent, never perfect. */
-export const botScore = (stage) => [between(10, 24), between(45, 90), Number(Math.random() < 0.65)][stage];
+/** What a simulated player gets in a stage: decent, and a few reach the tree. */
+export const botScore = (stage) => [between(10, 24), Math.min(100, between(50, 115))][stage];
 export const PAY_BATCH = 10;
 
 /** How far back to look for who joined: ledgers, about 11 hours. */
@@ -33,6 +33,10 @@ export const LEARN_SECS = 18;
 /** Everybody starts a stage at the same second, and with the same track. The
  *  first one needs less time, because there is no result to look at before. */
 export const startOf = (g) => Number(g.vote_ends) - Number(g.settings.vote_secs) + (g.round === 1 ? 14 : BREAK_SECS);
+/** About when a stage's results are in: everybody plays, and then the scores are opened. */
+export const resultsOf = (g) => startOf(g) + STAGE_SECS[g.stage] + 28;
+/** What is played after this stage, as the contract decides it. Nothing after the last one. */
+export const stageAfter = ({ round, settings: { max_rounds: last } }) => (round >= last ? NONE : round + 1 === last || round % 2 ? STAGE.RACE : STAGE.FLY);
 export const seedOf = (game, round) => game * 1000 + round;
 
 /** The most a transaction may pay to get in when the network is busy (0.5 test XLM).
@@ -170,7 +174,7 @@ export class Camaleon {
     return scValToNative(sim.result.retval);
   }
 
-  create(host, { prize, colors = 4, maxRounds = 5, voteSecs = 25, revealSecs = 25 }) {
+  create(host, { prize, colors = 4, maxRounds = 2, voteSecs = 25, revealSecs = 25 }) {
     const settings = nativeToScVal(
       {
         token: Address.fromString(this.token), prize: BigInt(prize), colors, max_rounds: maxRounds,

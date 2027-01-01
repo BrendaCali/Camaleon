@@ -3,7 +3,7 @@
 import { Camaleon, Keypair, PAY_BATCH, STATUS, UNIT, VOTE_SECS, botScore, createAccounts, fund, latestLedger, newSalt, sealOf, shareOf, sleep } from '../src/game.js';
 import { CONTRACT_ID, TOKEN_ID } from '../src/config.js';
 
-const [n = 30, colors = 4, maxRounds = 5] = process.argv.slice(2).map(Number);
+const [n = 30, colors = 4, maxRounds = 2] = process.argv.slice(2).map(Number);
 const t0 = Date.now();
 const log = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0).padStart(3)}s]`, ...a);
 const all = async (label, jobs) => {
@@ -51,7 +51,7 @@ while (g.status === STATUS.PLAYING) {
     catch (e) { if (e.code !== 8 || k > 40) throw e; await sleep(1000); }
   }
   g = await c.game(id);
-  log('   ', ['fly', 'race', 'hawk'][g.last.stage], g.last.clashes.map((d) => `${d.color_a}(${d.result_a}) vs ${d.color_b}(${d.result_b}) -> ${d.winner} +${d.converted}`).join(' | '),
+  log('   ', ['fly', 'race'][g.last.stage], g.last.clashes.map((d) => `${d.color_a}(${d.result_a}) vs ${d.color_b}(${d.result_b}) -> ${d.winner} +${d.converted}`).join(' | '),
     ' teams', [0, 1, 2, 3].map((k) => g.players.filter((p) => p.color === k).length).join('/'));
 }
 const due = g.players.filter((p) => shareOf(g, p) > 0n);

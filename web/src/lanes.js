@@ -25,8 +25,7 @@ export function lanes(runners, stage) {
         pets[i].style.left = `calc(${Math.min(1, p.pos / full)} * (100% - var(--pet) - 14px))`;
         pets[i].classList.toggle('first', podium[0] > 0 && p.pos === podium[0]);
         pets[i].classList.toggle('named', podium[0] > 0 && p.pos >= podium[Math.min(2, podium.length - 1)]);
-        pets[i].classList.toggle('rest', p.state >= MOVE.OUT);
-        pets[i].classList.toggle('out', p.state === MOVE.OUT);
+        pets[i].classList.toggle('rest', p.state === MOVE.DONE);
       });
     },
   };
