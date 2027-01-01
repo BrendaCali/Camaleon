@@ -68,7 +68,9 @@ Nobody needs to install anything. **Wallet** creates two test wallets in the bro
 
 Each one shows its balance, read from Stellar, and has two buttons. **Deposit** adds free test XLM, or shows a QR code and the address. **Send** moves money to any Stellar address. You can also connect [Varial](https://www.npmjs.com/package/@stellar/varial-sdk) (formerly Freighter), or save the address of another wallet, to take your prizes there.
 
-When you create a game, the page shows what you have, what you will have left and about how much each winner would get. It doesn't let you lock a prize you can't pay.
+**Join** opens the camera to scan the QR code of a match. It also reads a photo of it, or takes the number by hand. It only uses the game's number and never opens the address in the code.
+
+When you create a game, the page shows what you have, what you will have left and about how much each winner would get. It doesn't let you lock a prize you can't pay. It also shows what that much real XLM is worth in dollars, at Coinbase's current price. That is only a reference: the game uses test money.
 
 ## Rules
 
@@ -140,6 +142,8 @@ We also tried to cheat against the deployed contract. These calls were simulated
 | `contracts/camaleon/src/test.rs` | 31 tests, including cheating attempts |
 | `web/src/game.js` | Contract calls, shared by the pages and the simulator |
 | `web/src/home.js`, `web/src/start.js` | Home page; creating a game and joining one |
+| `web/src/price.js` | The reference price of XLM in dollars |
+| `web/src/scan.js` | Reads the QR code of a match, with the camera or from a photo |
 | `web/src/purse.js`, `web/src/walletpage.js` | The wallets: balance, deposits, sending and connecting your own |
 | `web/src/shell.js`, `web/src/words.js` | The bars around those pages, and their texts in both languages |
 | `web/src/screen.js` | Big screen and organizer controls |

@@ -2,9 +2,11 @@
 import { chameleon } from './art.js';
 import { api, existingWallet, fmt, teamVar, wallet } from './app.js';
 import { RESERVE, STATUS, UNIT, VOTE_SECS, balanceOf, toStroops } from './game.js';
-import { t } from './i18n.js';
+import { lang, t } from './i18n.js';
+import { dollars, xlmPrice } from './price.js';
 import { moneyMoved, onMoney } from './purse.js';
-import { frame, leaving } from './shell.js';
+import { scanGame } from './scan.js';
+import { frame, icon, leaving } from './shell.js';
 import { winnersOf } from './stats.js';
 import { h } from './ui.js';
 import { depositSheet } from './walletpage.js';
@@ -29,7 +31,7 @@ function options(name, label, values, chosen, onpick) {
 }
 
 export function createPage(page) {
-  let teams = 4; let rounds = 3; let balance = null;
+  let teams = 4; let rounds = 3; let balance = null; let price = null;
   const prize = h('input', { class: 'huge', inputmode: 'decimal', autocomplete: 'off', value: '50', oninput: () => draw() });
   const people = h('input', { type: 'range', min: 4, max: 40, value: 20, oninput: () => draw() });
   const count = h('b', {});
@@ -50,6 +52,7 @@ export function createPage(page) {
       h('button', { class: 'link', type: 'button', disabled: balance == null, onclick: () => depositSheet('host') }, w.deposit));
     const winners = winnersOf(Number(people.value), teams);
     ticket.replaceChildren(h('p', {}, w.preview), h('p', { class: 'sum' }, n == null ? '0' : fmt(n), h('small', {}, ' XLM')),
+      price != null && n != null && h('div', { class: 'usd' }, h('b', {}, w.usd(dollars(n, price, lang))), h('small', {}, w.usdHelp)),
       h('div', { class: 'squad' }, Array.from({ length: teams }, (_, c) => h('div', { style: teamVar(c) }, chameleon('cham', c), h('span', {}, t.colors[c])))),
       h('ul', {}, h('li', {}, w.winners(winners)), n != null && h('li', {}, w.each(fmt(n / BigInt(winners)))), h('li', {}, w.minutes(Math.round(rounds * 1.6)))));
     if (!busy) go.disabled = n == null || n > MAX_PRIZE || left == null || left < 0n;
@@ -77,11 +80,13 @@ export function createPage(page) {
       h('label', {}, h('span', { class: 'between' }, w.people, count), people, h('small', {}, w.peopleHelp)), go, err),
     h('aside', { class: 'stack' }, ticket, games().length > 0 && h('div', { class: 'card' }, h('h2', {}, w.mine), h('p', { class: 'row' }, games().map((id) => h('a', { class: 'pill', href: `#/pantalla/${id}` }, w.game(id))))))));
   draw(); look();
+  xlmPrice().then((p) => { if (page.alive) { price = p; draw(); } });
   leaving(page, onMoney(look));
 }
 
 export function joinPage(page) {
-  const found = h('div', { class: 'found', 'aria-live': 'polite' }, h('p', {}, w.typeIt));
+  const empty = (text) => [h('div', { class: 'waiting' }, chameleon('cham sway')), h('p', {}, text)];
+  const found = h('div', { class: 'found', 'aria-live': 'polite' }, empty(w.typeIt));
   let turn = 0; let href = '';
   const code = h('input', { class: 'huge code', inputmode: 'numeric', maxlength: 9, autocomplete: 'off', placeholder: '0', oninput: () => search() });
   async function search() {
@@ -89,7 +94,7 @@ export function joinPage(page) {
     code.value = code.value.replace(/\D/g, '');
     const id = Number(code.value);
     href = '';
-    if (!id || id > 4294967295) return found.replaceChildren(h('p', {}, w.typeIt));
+    if (!id || id > 4294967295) return found.replaceChildren(...empty(w.typeIt));
     await new Promise((r) => setTimeout(r, 350)); // while it is being typed
     if (mine !== turn) return null;
     found.replaceChildren(h('p', {}, w.looking));
@@ -107,11 +112,12 @@ export function joinPage(page) {
     } catch (e) {
       if (mine !== turn) return null;
       if (e.code !== 1) console.warn(e);
-      return found.replaceChildren(h('p', {}, e.code === 1 ? w.none : w.failed));
+      return found.replaceChildren(...empty(e.code === 1 ? w.none : w.failed));
     }
   }
   frame(page, 'join', h('div', { class: 'split even' },
-    h('form', { class: 'card form', onsubmit: (e) => { e.preventDefault(); if (href) location.hash = href; } }, h('div', {}, h('h1', {}, w.joinTitle), h('p', {}, w.joinLead)), h('label', {}, w.number, code), h('a', { href: '#/practica' }, w.practice)),
+    h('form', { class: 'card form', onsubmit: (e) => { e.preventDefault(); if (href) location.hash = href; } }, h('div', {}, h('h1', {}, w.joinTitle), h('p', {}, w.joinLead)),
+      h('button', { class: 'main scan', type: 'button', onclick: () => scanGame((id) => { location.hash = `#/jugar/${id}`; }) }, icon('join'), w.scan), h('label', {}, w.number, code), h('a', { href: '#/practica' }, w.practice)),
     h('div', { class: 'ticket' }, found)));
   if (matchMedia('(min-width: 800px)').matches) code.focus();
 }

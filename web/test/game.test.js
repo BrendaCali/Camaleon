@@ -3,10 +3,11 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { readMoves, unpack } from '../src/live.js';
 import { leap, newRun, scoreOf, step } from '../src/run.js';
+import { dollars } from '../src/price.js';
 import { standings, winnersOf } from '../src/stats.js';
 import { track } from '../src/track.js';
 import { addUp, rain, worth } from '../src/orchard.js';
-import { MAX_SCORE, UNIT, botScore, newSalt, sealOf, shareOf, stageAfter, toStroops } from '../src/game.js';
+import { MAX_SCORE, UNIT, botScore, gameIn, newSalt, sealOf, shareOf, stageAfter, toStroops } from '../src/game.js';
 
 test('seal matches the byte layout used by the contract', () => {
   const salt = new Uint8Array(32).fill(7);
@@ -144,4 +145,16 @@ test('the estimate of winners matches what the contract does', () => {
   assert.equal(winnersOf(13, 4), 10);
   assert.equal(winnersOf(4, 2), 3);
   assert.equal(winnersOf(40, 4), 25);
+});
+
+test('a QR code only gives a game number, whatever address it carries', () => {
+  assert.equal(gameIn('https://brendacali.github.io/Camaleon/#/jugar/12'), 12);
+  assert.equal(gameIn('http://192.168.1.5:5173/#/jugar/7/auto'), 7);
+  for (const bad of ['', 'hola', 'https://example.com', 'https://example.com/#/pantalla/3', '#/jugar/0', '#/jugar/12abc', '#/jugar/1234567890']) assert.equal(gameIn(bad), null, bad);
+});
+
+test('the prize in dollars', () => {
+  assert.equal(dollars(10n * UNIT, 0.10723, 'en'), '1.07');
+  assert.equal(dollars(10n * UNIT, 0.10723, 'es'), '1,07');
+  assert.equal(dollars(1n, 0.10723, 'en'), '< 0.01');
 });

@@ -276,6 +276,12 @@ export async function syncClock() {
 }
 export const now = () => Date.now() / 1000 + skew;
 
+/** The match a QR code or a link leads to. `null` if it is not one of ours. */
+export const gameIn = (text) => {
+  const id = Number(/#\/jugar\/(\d{1,9})(?:\/|$)/.exec(text)?.[1]);
+  return id > 0 ? id : null;
+};
+
 /** "12.5" or "12,5" in stroops. `null` if it is not an amount. */
 export function toStroops(text) {
   const m = /^(\d{1,9})(?:[.,](\d{1,7}))?$/.exec(String(text).trim());
