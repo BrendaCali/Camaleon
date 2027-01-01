@@ -27,7 +27,7 @@ npm run dev
 
 Open http://localhost:5173 and press **Watch a demo** (the page is in English or Spanish). It creates a real game on testnet with 12 simulated players. Press **Start** when they have joined. A demo takes a bit over three minutes. To try both stretches without a match, press **Practice**.
 
-To play along, open the link under the QR code in another tab before you press **Start**. To use a phone, open the site through your computer's network address, which `npm run dev` prints.
+To play along on the same computer, press **Play here** and join before you press **Start**. To use a phone, open the site through your computer's network address, which `npm run dev` prints.
 
 Other commands:
 

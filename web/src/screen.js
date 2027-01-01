@@ -29,6 +29,17 @@ export async function screenPage(id, page) {
   const fromLedger = Math.max(1, (await latestLedger()) - LOOKBACK);
   await syncClock();
 
+  /** The phone page next to the big screen, to play on the same computer. */
+  let phone = null;
+  const closePhone = () => { phone?.remove(); phone = null; document.body.classList.remove('beside'); };
+  function playHere() {
+    if (innerWidth < 760) { window.open(link, '_blank'); return; } // no room for both
+    if (phone) return;
+    phone = h('aside', { class: 'handset' }, h('button', { class: 'link', onclick: closePhone }, t.closePhone), h('iframe', { src: link, title: t.playHere }));
+    document.body.append(phone);
+    document.body.classList.add('beside');
+  }
+
   const isHost = (g) => host?.publicKey() === g.host;
   const act = async (label, button, job) => {
     if (busy) return;
@@ -62,7 +73,7 @@ export async function screenPage(id, page) {
       h('div', { class: 'lobby' },
         h('div', { class: 'stack' }, h('h1', {}, t.scan), h('div', { class: 'qr' }, h('img', { src: qr, alt: link })), h('a', { class: 'mono', href: link, target: '_blank' }, link)),
         h('div', { class: 'stack' }, h('h2', {}, list.length ? t.players(chosen.length) : t.waiting), mine && list.length > 0 && h('p', {}, t.approve), h('div', { class: 'crowd' }, crowd))),
-      h('div', { class: 'foot' }, mine && [startBtn, botsBtn, cancel], error && h('p', { class: 'err' }, error), h('small', {}, t.testnet))));
+      h('div', { class: 'foot' }, mine && [startBtn, h('button', { class: 'play-here', onclick: playHere }, t.playHere), botsBtn, cancel], error && h('p', { class: 'err' }, error), h('small', {}, t.testnet))));
     if (mine && sessionStorage.getItem(`demo:${id}`) && botsBtn) {
       sessionStorage.removeItem(`demo:${id}`);
       botsBtn.click();
@@ -178,7 +189,7 @@ export async function screenPage(id, page) {
 
   let current = null;
   const ticker = setInterval(() => { if (view === 'jungle' && current?.status === STATUS.PLAYING) clock(current); }, 250);
-  page.onleave = () => { clearInterval(ticker); bots.stop(); live.close(); };
+  page.onleave = () => { closePhone(); clearInterval(ticker); bots.stop(); live.close(); };
 
   let settling = false;
   const settle = async (g) => {
