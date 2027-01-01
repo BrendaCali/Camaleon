@@ -16,8 +16,9 @@ const NEAR = 260; // pixels; further away than this, gaps are squeezed to fit
 /** Where a simulated player is after `ms` of a stage it ends with `score`. */
 export function botMove(stage, score, index, ms, seed) {
   const k = Math.min(1, ms / 1000 / STAGE_SECS[stage]);
-  if (stage === STAGE.FLY) {
-    return [Math.floor(score * k) / MAX_SCORE[STAGE.FLY], k === 1 ? MOVE.DONE : MOVE.RUN];
+  if (stage !== STAGE.RACE) {
+    const sideways = 0.5 + 0.42 * Math.sin(ms / (700 + (index % 5) * 160) + index * 1.9);
+    return [Math.floor(score * k) / MAX_SCORE[stage], k === 1 ? MOVE.DONE : MOVE.RUN, ...(stage === STAGE.FRUIT ? [sideways] : [])];
   }
   const sway = 0.04 * Math.sin(k * Math.PI * 3 + index) * k * (1 - k) * 4;
   return [Math.max(0, (score / 100) * k + sway), k === 1 ? MOVE.DONE : Math.floor(ms / 900 + index * 0.37) % 2 ? MOVE.RUN : MOVE.UP];
@@ -28,21 +29,21 @@ export const liveRivals = (live, round, mine, colors, names = []) => ({
   name: names[mine],
   list: colors.map((color, index) => ({ index, color, name: names[index] })).filter((p) => p.index !== mine),
   where: (index) => (live.round === round ? live.where(index) : null),
-  report: (pos, state) => live.send(round, [[mine, pos, state]]),
+  report: (...move) => live.send(round, [[mine, ...move]]),
 });
 
 /** Made-up rivals, for practice. */
 export function practiceRivals(stage, color, seed) {
   const roll = dice(seed + 7);
-  const list = Array.from({ length: 7 }, (_, index) => ({ index, name: NAMES[index], color: (color + index) % 4, score: [10 + Math.floor(roll() * 15), Math.min(100, 50 + Math.floor(roll() * 66))][stage] }));
+  const list = Array.from({ length: 7 }, (_, index) => ({ index, name: NAMES[index], color: (color + index) % 4, score: [10 + Math.floor(roll() * 15), Math.min(100, 50 + Math.floor(roll() * 66)), 20 + Math.floor(roll() * 26)][stage] }));
   let start = 0;
   return {
     list,
     name: t.you,
     where(index) {
       start ||= performance.now();
-      const [pos, state] = botMove(stage, list[index].score, index, performance.now() - start, seed);
-      return { pos, state };
+      const [pos, state, x] = botMove(stage, list[index].score, index, performance.now() - start, seed);
+      return { pos, state, x };
     },
     report() {},
   };
@@ -73,6 +74,34 @@ export function pack(rivals, length) {
         p.x += (goal - p.x) * 0.12;
         p.el.style.transform = `translate3d(${p.x + p.beside}px,0,0)`;
         p.el.dataset.state = at.state;
+      }
+    },
+  };
+}
+
+/** The others in the fruit rain, each one where it really is on its own phone. */
+export function strollers(rivals) {
+  const el = h('div', { class: 'pack' });
+  if (!rivals) return { el, update() {} };
+  const pets = rivals.list.slice(0, SHOWN).map((p, i) => ({
+    ...p, x: 0.5,
+    el: h('div', { class: 'strolls', hidden: true, style: { ...teamVar(p.color), '--lane': `${(i * 7) % 10}`, '--tier': i % 3, 'z-index': 10 - ((i * 7) % 10) } }, h('div', {}, chameleon('cham walk', p.color), tag(p.name))),
+  }));
+  el.append(...pets.map((p) => p.el));
+  let sent = 0;
+  let told = -1;
+  return {
+    el,
+    update(now, pos, state, x) {
+      if (now - sent > SEND_MS || told !== state) { sent = now; told = state; rivals.report(pos, state, x); }
+      for (const p of pets) {
+        const at = rivals.where(p.index);
+        p.el.hidden = !at;
+        if (!at) continue;
+        const way = (at.x ?? 0.5) - p.x;
+        p.x += way * 0.08;
+        if (Math.abs(way) > 0.02) p.el.classList.toggle('left', way < 0);
+        p.el.style.transform = `translate3d(${p.x * el.clientWidth}px,0,0)`;
       }
     },
   };

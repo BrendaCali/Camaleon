@@ -24,7 +24,7 @@ export class Bots {
 
   async add(host) {
     const keys = NAMES.map(() => Keypair.random());
-    await createAccounts(host, keys.map((k) => k.publicKey()));
+    await createAccounts(host, keys.map((k) => k.publicKey()), '8');
     this.keys = keys;
     sessionStorage.setItem(slot(this.game), JSON.stringify(keys.map((k) => k.secret())));
     await Promise.allSettled(keys.map((k, i) => api.join(k, this.game, NAMES[i])));

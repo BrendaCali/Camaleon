@@ -39,7 +39,7 @@ export function readMoves(json) {
   try {
     const [round, list] = JSON.parse(json);
     if (!Number.isInteger(round) || !Array.isArray(list) || list.length > 40) return null;
-    const ok = list.every((m) => Array.isArray(m) && m.every(Number.isInteger) && m[0] >= 0 && m[0] < 40 && m[1] >= 0 && m[1] <= 1000 && m[2] >= 0 && m[2] <= 2);
+    const ok = list.every((m) => Array.isArray(m) && m.every(Number.isInteger) && m[0] >= 0 && m[0] < 40 && m[1] >= 0 && m[1] <= 1000 && m[2] >= 0 && m[2] <= 2 && (m.length < 4 || (m[3] >= 0 && m[3] <= 1000)));
     return ok ? { round, list } : null;
   } catch { return null; }
 }
@@ -48,7 +48,7 @@ export class Live {
   constructor(game) {
     this.topic = `camaleon/${CONTRACT_ID.slice(0, 12)}/${game}`;
     this.round = 0;
-    this.players = new Map(); // place in the list -> { pos, speed, state, at }
+    this.players = new Map(); // place in the list -> { pos, speed, state, x, at }
     this.open = true;
     this.sockets = RELAYS.map(() => null);
     RELAYS.forEach((_, i) => this.connect(i));
@@ -86,21 +86,23 @@ export class Live {
     if (!moves || moves.round < this.round) return;
     this.enter(moves.round);
     const at = performance.now();
-    for (const [index, thousandths, state] of moves.list) {
+    for (const [index, thousandths, state, across] of moves.list) {
       const pos = thousandths / 1000;
+      const x = across === undefined ? undefined : across / 1000;
       const old = this.players.get(index);
       // The same message comes once per relay: the second copy adds nothing.
-      if (old && (pos < old.pos || (pos === old.pos && state === old.state && at - old.at < 300))) continue;
+      if (old && ((pos < old.pos && x === undefined) || // only in the fruit rain can points be lost
+         (pos === old.pos && state === old.state && x === old.x && at - old.at < 300))) continue;
       const speed = old && at > old.at ? (pos - old.pos) / Math.max(200, at - old.at) : 0;
-      this.players.set(index, { pos, speed, state, at });
+      this.players.set(index, { pos, speed, state, x, at });
     }
   }
 
   enter(round) { if (round !== this.round) { this.round = round; this.players.clear(); } }
 
-  /** `moves`: [[place in the list, 0 to 1, state], ...] */
+  /** `moves`: [[place in the list, 0 to 1, state, and in the fruit rain also 0 to 1 across], ...] */
   send(round, moves) {
-    const json = JSON.stringify([round, moves.map(([i, pos, state]) => [i, Math.round(pos * 1000), state])]);
+    const json = JSON.stringify([round, moves.map(([i, pos, state, x]) => [i, Math.round(pos * 1000), state, ...(x === undefined ? [] : [Math.round(x * 1000)])])]);
     const data = packet(0x30, [...field(this.topic), ...text.encode(json)]);
     for (const i of RELAYS.keys()) { const ws = this.sockets[i]; if (ws?.readyState === 1) ws.send(data); }
   }
@@ -109,8 +111,8 @@ export class Live {
   where(index) {
     const p = this.players.get(index);
     if (!p) return null;
-    const ahead = p.state === MOVE.DONE ? 0 : p.speed * Math.min(900, performance.now() - p.at);
-    return { pos: Math.min(1, p.pos + ahead), state: p.state };
+    const ahead = p.state === MOVE.DONE || p.x !== undefined ? 0 : p.speed * Math.min(900, performance.now() - p.at);
+    return { pos: Math.min(1, p.pos + ahead), state: p.state, x: p.x };
   }
 
   close() { this.open = false; RELAYS.forEach((_, i) => this.sockets[`raw${i}`]?.close()); }

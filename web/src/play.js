@@ -1,7 +1,7 @@
 // The phone. Runs each stage's game, seals the score, opens it by itself when
 // the stage closes, and wears the colour of the player's team.
 import { StrKey } from '@stellar/stellar-sdk';
-import { LEARN_SECS, LOOKBACK, STATUS, latestLedger, newSalt, now, sealOf, seedOf, sendOut, shareOf, sharesOf, sleep, startOf, syncClock } from './game.js';
+import { LEARN_SECS, LOOKBACK, NONE, STATUS, latestLedger, newSalt, now, sealOf, seedOf, sendOut, shareOf, sharesOf, sleep, stageAfter, startOf, syncClock } from './game.js';
 import { api, explorer, fmt, langButton, teamVar, wallet, existingWallet } from './app.js';
 import { CONTRACT_ID } from './config.js';
 import { t } from './i18n.js';
@@ -9,12 +9,11 @@ import { chameleon } from './art.js';
 import { GAMES, GAME_SECS } from './games.js';
 import { Live } from './live.js';
 import { liveRivals } from './pack.js';
-import { board } from './board.js';
+import { CHANGE_SECS, COUNT_SECS, LAST_SECS, board, finalCount, score as scoreOf } from './board.js';
 import { countdown, howTo, meanwhile } from './next.js';
 import { h, mount } from './ui.js';
 
 const READY_SECS = 3;
-const NEWS_SECS = 10; // after the last game; before that, until the next one is explained
 const SEND_SECS = 6; // room for the sealed score to reach the ledger
 
 const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
@@ -36,6 +35,7 @@ export async function playPage(id, page) {
     try { (await api.joined(id, Math.max(1, (await latestLedger()) - LOOKBACK))).forEach((p) => names.set(p.player, p.name)); }
     catch (e) { console.warn(e); names = null; }
   }
+  const nicknames = (g) => g.players.map((x) => (me && x.addr === me.publicKey() ? t.you : names?.get(x.addr)));
   let working = false;
   const voteKey = `vote:${CONTRACT_ID}:${id}`;
   try { const v = JSON.parse(localStorage.getItem(voteKey)); if (v) myVote = { ...v, salt: unhex(v.salt) }; } catch { /* no saved vote */ }
@@ -54,13 +54,15 @@ export async function playPage(id, page) {
   mount(root);
   const pet = (team = null, cls = '') => h('div', { class: `me ${cls}` }, chameleon('cham sway', team));
 
+  const demo = location.hash.endsWith('/auto'); // opened by the demo: no nickname to type
+  let autoJoin = demo;
   function askName() {
     if (key.startsWith('name')) return;
     const input = h('input', { maxlength: 20, autocomplete: 'nickname', required: true });
     const err = h('p', { class: 'err', role: 'alert' });
     const btn = h('button', { type: 'submit' }, t.join);
-    show('name', null, pet(), h('p', { class: 'big' }, t.tagline), h('form', {
-      class: 'stack', style: { width: '100%' },
+    show('name', null, pet(), h('p', { class: 'big' }, autoJoin ? t.joining : t.tagline), h('form', {
+      hidden: autoJoin, class: 'stack', style: { width: '100%' },
       onsubmit: async (e) => {
         e.preventDefault();
         const name = input.value.trim();
@@ -69,10 +71,11 @@ export async function playPage(id, page) {
         try { me = await wallet('player'); await api.join(me, id, name); joined = true; }
         catch (x) {
           if (x.code === 4) joined = true;
-          else { console.error(x); err.textContent = t.error; btn.disabled = false; btn.textContent = t.join; }
+          else { console.error(x); err.textContent = t.error; btn.disabled = false; btn.textContent = t.join; btn.form.hidden = false; }
         }
       },
     }, h('label', {}, t.yourName, input, h('small', {}, t.nameHelp)), btn, err));
+    if (autoJoin) { autoJoin = false; input.value = t.you; input.form.requestSubmit(); }
   }
 
   async function sendScore(g, index, score) {
@@ -89,8 +92,8 @@ export async function playPage(id, page) {
     const p = g.players[index];
     busy = true;
     try {
-      show(`ready${g.round}`, p.color, h('p', {}, `${t.youAre} `, h('strong', {}, t.colors[p.color]), ` · ${t.points(1 + p.points)}`), pet(p.color, 'small'), h('p', {}, h('strong', {}, t.teamSize(g.players.filter((x) => x.color === p.color).length))),
-        h('h2', {}, t.stages[g.stage]), countdown(startOf(g), t.startsIn), howTo(g.stage));
+      show(`ready${g.round}`, p.color, h('p', {}, `${t.youAre} `, h('strong', {}, t.colors[p.color]), ` · ${t.points(1 + p.points)}`), h('p', {}, h('strong', {}, t.teamSize(g.players.filter((x) => x.color === p.color).length))),
+        h('h2', {}, t.stages[g.stage]), countdown(startOf(g), t.startsIn), howTo(g.stage, p.color));
       // Everybody leaves at the same second. Whoever is late leaves right away.
       await sleep(Math.max(1, startOf(g) - now()) * 1000);
       if (!page.alive) return;
@@ -103,26 +106,21 @@ export async function playPage(id, page) {
     } finally { busy = false; }
   }
 
-  /** After each stage: what you did, your colour now, and how the teams are. */
+  /** After each game: what you did and how every colour is doing. Nobody changes
+   *  colour until the last one is over. */
   function report(g, p) {
     const settled = g.status === STATUS.PLAYING ? g.round - 1 : g.round;
-    const colors = g.players.map((x) => x.color);
     if (before && settled > before.settled) {
-      const item = { settled, until: g.status === STATUS.PLAYING ? startOf(g) - LEARN_SECS : now() + NEWS_SECS, changed: before.color !== p.color, scored: p.points > before.points, before: before.colors, colors };
-      news = item;
-      // The teams' scores come a moment later. Without them, the rest still shows.
-      api.scores(id, settled, colors.length).then((scores) => { item.scores = scores; if (news === item && page.alive) report(g, p); }).catch(console.warn);
+      news = { settled, until: g.status === STATUS.PLAYING ? startOf(g) - LEARN_SECS : now() + LAST_SECS, scored: p.points > before.points };
     }
-    before = { settled, color: p.color, points: p.points, colors };
+    before = { settled, points: p.points };
     if (!news || now() > news.until) return false;
-    const { stage } = g.last;
     const played = myVote?.round === settled && myVote.state !== 'lost';
-    show(`news${settled}${news.scores ? 'full' : ''}`, p.color,
-      played && h('p', {}, h('strong', {}, t.mine[stage](myVote.score))),
-      h('p', { class: 'big' }, news.changed ? t.turned(t.colors[p.color]) : t.stay(t.colors[p.color])),
+    show(`news${settled}`, p.start_color,
+      played && h('p', { class: 'big' }, t.mine[g.last.stage](myVote.score)),
       news.scored && h('p', {}, h('strong', {}, t.plusPoint)),
-      g.status === STATUS.PLAYING && countdown(startOf(g)),
-      news.scores ? board(stage, news.before, news.colors, news.scores, p.color) : pet(p.color, news.changed ? 'turn' : ''));
+      h('h2', {}, t.standing), scoreOf(g, p.start_color),
+      g.status === STATUS.PLAYING ? countdown(startOf(g)) : h('p', {}, h('strong', {}, t.changing)));
     return true;
   }
 
@@ -130,16 +128,23 @@ export async function playPage(id, page) {
     const p = g.players[index];
     if (myVote?.round === g.round && myVote.state !== 'lost') {
       const { state, score } = myVote;
-      return show(`sent${g.round}${state}`, p.color, pet(p.color, 'small'), h('p', { class: 'big' }, t.mine[g.stage](score)),
-        h('p', {}, h('strong', {}, state === 'sending' ? t.sealing : t.sealed)), meanwhile(g), h('small', {}, t.sealedHelp));
+      return show(`sent${g.round}${state}`, p.color, stageAfter(g) === NONE && pet(p.color, 'small'), h('p', { class: 'big' }, t.mine[g.stage](score)),
+        h('p', {}, h('strong', {}, state === 'sending' ? t.sealing : t.sealed)), meanwhile(g, p.color), h('small', {}, t.sealedHelp));
     }
     if (myVote?.round === g.round || Number(g.vote_ends) - now() < READY_SECS + GAME_SECS[g.stage] + SEND_SECS) {
-      return show(`missed${g.round}`, p.color, pet(p.color, 'small'), h('p', { class: 'big' }, t.missed), h('p', {}, t.missedHelp), meanwhile(g));
+      return show(`missed${g.round}`, p.color, stageAfter(g) === NONE && pet(p.color, 'small'), h('p', { class: 'big' }, t.missed), h('p', {}, t.missedHelp), meanwhile(g, p.color));
     }
     playGame(g, index);
   }
 
   function finished(g, p) {
+    // Whoever has just played sees the change of colours and the count first.
+    const since = news ? now() - news.until : Infinity;
+    const who = { who: nicknames(g), me: g.players.indexOf(p) };
+    if (since < CHANGE_SECS) {
+      return show('change', p.color, h('h2', {}, t.finalResult), h('p', { class: 'big' }, p.color !== p.start_color ? t.turned(t.colors[p.color]) : t.stay(t.colors[p.color])), board(g, { mine: p.color, ...who }));
+    }
+    if (since < CHANGE_SECS + COUNT_SECS) return show('count', p.color, finalCount(g.players.map((x) => x.color), g.winner_color, who.who, who.me));
     const prize = shareOf(g, p);
     const addr = me.publicKey();
     const dest = h('input', { placeholder: 'G…', autocomplete: 'off', spellcheck: 'false' });
@@ -191,10 +196,10 @@ export async function playPage(id, page) {
       const index = me ? g.players.findIndex((p) => p.addr === me.publicKey()) : -1;
       if (g.status === STATUS.OPEN) {
         if (me && !joined && !key) joined = (await api.name(id, me.publicKey())) != null;
-        if (joined) show('lobby', null, pet(), h('p', { class: 'big' }, t.inLobby), h('p', {}, t.lobbyHelp));
+        if (joined) show('lobby', null, pet(), h('p', { class: 'big' }, t.inLobby), h('p', {}, demo ? t.demoHelp : t.lobbyHelp));
         else askName();
       } else if (g.status === STATUS.REFUNDED) show('refund', null, h('p', { class: 'big' }, t.refunded));
-      else if (index < 0) show('out', null, h('p', { class: 'big' }, t.notIn), h('a', { class: 'btn', href: `#/pantalla/${id}` }, t.game(id)));
+      else if (index < 0) show('out', null, h('p', { class: 'big' }, t.notIn), window === window.top && h('a', { class: 'btn', href: `#/pantalla/${id}` }, t.game(id)));
       else {
         learnNames();
         if (report(g, g.players[index])) { /* showing how the stage ended */ }

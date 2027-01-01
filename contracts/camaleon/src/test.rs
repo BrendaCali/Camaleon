@@ -6,7 +6,7 @@ use soroban_sdk::token::{StellarAssetClient, TokenClient};
 use soroban_sdk::IntoVal;
 
 const PRIZE: i128 = 30_000_000;
-// Valid scores in both stages.
+// Valid scores in every stage.
 const GOOD: u32 = 12;
 const POOR: u32 = 5;
 
@@ -144,45 +144,65 @@ fn scores_over_the_limit_are_rejected() {
 }
 
 #[test]
-fn losers_change_colour_and_stay() {
+fn colours_change_only_after_the_last_game() {
     let t = setup();
-    let (id, _) = t.started(16, 2, 8);
-    t.stage(id, RACE);
+    let (id, _) = t.started(16, 4, 3);
+    let start = colors_of(&t.c.get_game(&id));
+    for _ in 0..2 {
+        t.round(id, |color, _| Some(if color == 0 { GOOD } else { POOR }));
+        assert_eq!(colors_of(&t.c.get_game(&id)), start);
+    }
     t.round(id, |color, _| Some(if color == 0 { GOOD } else { POOR }));
     let g = t.c.get_game(&id);
-    assert_eq!(g.players.len(), 16);
-    assert_eq!(count_color(&g, 0), 12);
-    assert_eq!(count_color(&g, 1), 4);
-    let d = g.last.clashes.get_unchecked(0);
-    assert_eq!((d.winner, d.converted), (0, 4));
-    // Only the 8 who were already in the winning team earn the point.
+    assert_eq!((g.status, g.winner_color), (Status::Finished, 0));
+    // 4 of its own and 2 from each of the other three teams.
+    let sizes: std::vec::Vec<_> = (0..4).map(|c| count_color(&g, c)).collect();
+    assert_eq!(sizes, [10, 2, 2, 2]);
     for p in g.players.iter() {
-        assert_eq!(p.points, if p.start_color == 0 { 1 } else { 0 });
+        assert_eq!(p.points, if p.start_color == 0 { 3 } else { 0 });
     }
 }
 
 #[test]
-fn tie_changes_nobody() {
+fn the_best_sum_of_the_games_wins() {
     let t = setup();
-    let (id, _) = t.started(8, 2, 8);
-    t.stage(id, RACE);
-    let before = colors_of(&t.c.get_game(&id));
-    t.round(id, |_, _| Some(POOR));
+    let (id, _) = t.started(8, 2, 3);
+    // Team 1 wins two games by little, and team 0 wins one by a lot.
+    t.round(id, |color, _| Some(if color == 0 { 10 } else { 11 }));
+    t.round(id, |color, _| Some(if color == 0 { 10 } else { 11 }));
     let g = t.c.get_game(&id);
-    assert_eq!(colors_of(&g), before);
-    assert_eq!(g.round, 2);
+    assert_eq!(g.totals, Vec::from_array(&t.env, [4761 * 2, 5238 * 2]));
+    t.round(id, |color, _| Some(if color == 0 { 30 } else { 10 }));
+    let g = t.c.get_game(&id);
+    assert_eq!(g.last.shares, Vec::from_array(&t.env, [7500, 2500]));
+    assert_eq!(g.winner_color, 0);
+}
+
+#[test]
+fn a_tie_gives_the_point_to_everyone_at_the_top() {
+    let t = setup();
+    let (id, _) = t.started(9, 3, 8);
+    t.round(id, |color, _| Some(if color == 2 { POOR } else { GOOD }));
+    for p in t.c.get_game(&id).players.iter() {
+        assert_eq!(p.points, if p.color == 2 { 0 } else { 1 });
+    }
+    // Nobody scores: no points, and the game goes on.
+    t.round(id, |_, _| Some(0));
+    let g = t.c.get_game(&id);
+    assert_eq!(g.last.shares, Vec::from_array(&t.env, [0, 0, 0]));
+    assert_eq!(g.players.iter().map(|p| p.points).sum::<u32>(), 6);
+    assert_eq!(g.round, 3);
 }
 
 #[test]
 fn average_decides_so_size_is_no_advantage() {
     let t = setup();
-    let (id, _) = t.started(9, 2, 8);
+    let (id, _) = t.started(9, 2, 1);
     // Team 0 has 5 players and a bigger total: 5 x 12 = 60 against 4 x 14 = 56.
     t.round(id, |color, _| Some(if color == 0 { 12 } else { 14 }));
-    let d = t.c.get_game(&id).last.clashes.get_unchecked(0);
-    assert_eq!((d.winner, d.converted), (1, 3));
-    let results = if d.color_a == 0 { (d.result_a, d.result_b) } else { (d.result_b, d.result_a) };
-    assert_eq!(results, (120, 140));
+    let g = t.c.get_game(&id);
+    assert_eq!(g.last.averages, Vec::from_array(&t.env, [120, 140]));
+    assert_eq!((g.winner_color, count_color(&g, 1)), (1, 7));
 }
 
 #[test]
@@ -197,12 +217,21 @@ fn players_who_send_nothing_count_as_zero() {
         0 => None,
         _ => Some(6),
     });
-    assert_eq!(t.c.get_game(&id).last.clashes.get_unchecked(0).winner, 1);
+    assert_eq!(t.c.get_game(&id).last.averages, Vec::from_array(&t.env, [50, 60]));
 }
 
 #[test]
-fn stages_alternate_and_the_race_is_last() {
-    let all: [&[u32]; 4] = [&[RACE], &[FLY, RACE], &[FLY, RACE, RACE], &[FLY, RACE, FLY, RACE]];
+fn the_highest_scores_fit() {
+    let t = setup();
+    let (id, _) = t.started(40, 2, 20);
+    t.stage(id, RACE);
+    t.round(id, |_, _| Some(100));
+    assert_eq!(t.c.get_game(&id).totals, Vec::from_array(&t.env, [5000, 5000]));
+}
+
+#[test]
+fn stages_take_turns() {
+    let all: [&[u32]; 4] = [&[FLY], &[FLY, RACE], &[FLY, RACE, FRUIT], &[FLY, RACE, FRUIT, FLY]];
     for stages in all {
         let t = setup();
         let (id, _) = t.started(8, 4, stages.len() as u32);
@@ -219,7 +248,7 @@ fn stages_alternate_and_the_race_is_last() {
 fn winning_team_takes_the_whole_prize_by_points() {
     let t = setup();
     let (id, list) = t.started(12, 2, 3);
-    // Team 0 wins two duels, then a tie ends the game: 6 -> 9 -> 11 players.
+    // Team 0 wins two games and ties the last one: 6 players, and 3 more join.
     for _ in 0..2 {
         t.stage(id, RACE);
         t.round(id, |color, _| Some(if color == 0 { GOOD } else { POOR }));
@@ -227,11 +256,11 @@ fn winning_team_takes_the_whole_prize_by_points() {
     t.stage(id, RACE);
     t.round(id, |_, _| Some(POOR));
     let g = t.c.get_game(&id);
-    assert_eq!((g.status, g.winner_color, count_color(&g, 0)), (Status::Finished, 0, 11));
-    // 6 starters with 3 shares, 3 with 2 and 2 with 1.
-    assert_eq!(g.share_value, PRIZE / 26);
+    assert_eq!((g.status, g.winner_color, count_color(&g, 0)), (Status::Finished, 0, 9));
+    // The 6 have 1 + 3 shares. The 3 who joined have 1 + 1, from the tie.
+    assert_eq!(g.share_value, PRIZE / 30);
 
-    assert_eq!(t.c.pay(&id, &0, &7) + t.c.pay(&id, &7, &20), 11);
+    assert_eq!(t.c.pay(&id, &0, &7) + t.c.pay(&id, &7, &20), 9);
     for (i, a) in list.iter().enumerate() {
         let p = g.players.get_unchecked(i as u32);
         let shares = if p.color == 0 { 1 + p.points as i128 } else { 0 };
@@ -241,16 +270,17 @@ fn winning_team_takes_the_whole_prize_by_points() {
 }
 
 #[test]
-fn equal_teams_are_decided_by_points() {
+fn equal_totals_are_decided_by_games_won() {
     let t = setup();
     let (id, _) = t.started(8, 2, 1);
     t.stage(id, RACE);
     t.env.as_contract(&t.c.address, || {
         let mut g = load(&t.env, id).unwrap();
-        let i = g.players.iter().position(|p| p.color == 1).unwrap() as u32;
-        let mut p = g.players.get_unchecked(i);
-        p.points = 1;
-        g.players.set(i, p);
+        for i in 0..8 {
+            let mut p = g.players.get_unchecked(i);
+            p.points = p.color;
+            g.players.set(i, p);
+        }
         save(&t.env, id, &g);
     });
     t.round(id, |_, _| Some(POOR));
@@ -315,7 +345,7 @@ fn nobody_voted_refunds_the_host() {
 fn outcome_does_not_depend_on_who_or_when_resolves() {
     let run = |delay: u64, stage: u32| {
         let t = setup();
-        let (id, _) = t.started(20, 4, 8);
+        let (id, _) = t.started(20, 4, 1);
         let mut g = t.c.get_game(&id);
         // Same starting colours in both runs.
         for i in 0..20 {
@@ -339,7 +369,7 @@ fn outcome_does_not_depend_on_who_or_when_resolves() {
         t.c.resolve(&id);
         colors_of(&t.c.get_game(&id))
     };
-    for stage in [FLY, RACE] {
+    for stage in [FLY, RACE, FRUIT] {
         assert_eq!(run(0, stage), run(500, stage));
     }
 }
@@ -480,7 +510,8 @@ fn cannot_be_paid_twice_or_early() {
     assert_eq!(t.c.try_pay(&id, &0, &4), Err(Ok(Error::WrongStatus)));
     t.stage(id, RACE);
     t.round(id, |_, _| Some(POOR));
-    assert_eq!(t.c.pay(&id, &0, &4), 2);
+    // The winning two, and the one who turned into their colour.
+    assert_eq!(t.c.pay(&id, &0, &4), 3);
     assert_eq!(t.c.pay(&id, &0, &4), 0);
     let total: i128 = list.iter().map(|a| t.token.balance(&a)).sum();
     assert_eq!(total, PRIZE);

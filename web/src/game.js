@@ -11,18 +11,18 @@ export const FRIENDBOT = 'https://friendbot.stellar.org';
 export const UNIT = 10_000_000n;
 
 export const STATUS = { OPEN: 0, PLAYING: 1, FINISHED: 2, REFUNDED: 3 };
-export const STAGE = { FLY: 0, RACE: 1 };
+export const STAGE = { FLY: 0, RACE: 1, FRUIT: 2 };
 /** Highest score per stage, same as `MAX_SCORE` in the contract. */
-export const MAX_SCORE = [40, 100];
+export const MAX_SCORE = [40, 100, 100];
 export const NONE = 99;
 /** The longest a stage waits for scores. It closes as soon as everyone is done. */
 export const VOTE_SECS = 110;
 /** How long each stretch lasts. */
-export const STAGE_SECS = [18, 45];
+export const STAGE_SECS = [18, 45, 40];
 
 const between = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 /** What a simulated player gets in a stage: decent, and a few reach the tree. */
-export const botScore = (stage) => [between(10, 24), Math.min(100, between(50, 115))][stage];
+export const botScore = (stage) => [between(10, 24), Math.min(100, between(50, 115)), between(20, 45)][stage];
 export const PAY_BATCH = 10;
 
 /** How far back to look for who joined: ledgers, about 11 hours. */
@@ -36,7 +36,7 @@ export const startOf = (g) => Number(g.vote_ends) - Number(g.settings.vote_secs)
 /** About when a stage's results are in: everybody plays, and then the scores are opened. */
 export const resultsOf = (g) => startOf(g) + STAGE_SECS[g.stage] + 28;
 /** What is played after this stage, as the contract decides it. Nothing after the last one. */
-export const stageAfter = ({ round, settings: { max_rounds: last } }) => (round >= last ? NONE : round + 1 === last || round % 2 ? STAGE.RACE : STAGE.FLY);
+export const stageAfter = ({ round, settings: { max_rounds: last } }) => (round >= last ? NONE : round % 3);
 export const seedOf = (game, round) => game * 1000 + round;
 
 /** The most a transaction may pay to get in when the network is busy (0.5 test XLM).
@@ -73,15 +73,26 @@ export async function fund(publicKey) {
   throw new Error('friendbot');
 }
 
+/** Runs `send` again, with a new transaction, when the network turned the last one down. */
+async function insist(send) {
+  for (let i = 0; ; i++) {
+    try { return await send(); }
+    catch (e) {
+      if (!e.rejected || i >= 3) throw e;
+      await sleep(2500);
+    }
+  }
+}
+
 /** Creates many testnet accounts in one transaction, paid by `from`. */
-export async function createAccounts(from, publicKeys, startingBalance = '20') {
+export const createAccounts = (from, publicKeys, startingBalance = '20') => insist(async () => {
   const source = await accountOf(from);
   const b = new TransactionBuilder(source, { fee: MAX_FEE, networkPassphrase: PASSPHRASE });
   for (const destination of publicKeys) b.addOperation(Operation.createAccount({ destination, startingBalance }));
   const tx = b.setTimeout(60).build();
   tx.sign(from);
   return submit(tx);
-}
+});
 
 async function submit(tx) {
   let sent;
@@ -104,7 +115,15 @@ async function submit(tx) {
     if (got.status === 'FAILED') throw Object.assign(new Error(`failed: ${sent.hash}`), { rejected: true });
     // The network can drop a transaction when it is busy. Sending the same one
     // again is safe: it can only be applied once.
-    if (i % 4 === 3) await server.sendTransaction(tx).catch(() => {});
+    if (i % 4 === 3) {
+      const again = await server.sendTransaction(tx).catch(() => null);
+      // Refused and nowhere to be seen: another transaction of the same account,
+      // from a second tab, took its place. It can be built again.
+      if (again?.status === 'ERROR') {
+        await sleep(4000);
+        if ((await server.getTransaction(sent.hash)).status === 'NOT_FOUND') throw Object.assign(new Error(`replaced: ${sent.hash}`), { rejected: true });
+      }
+    }
     await sleep(1500);
   }
   throw new Error(`timeout: ${sent.hash}`);
@@ -143,15 +162,7 @@ export class Camaleon {
     this.contract = new Contract(contractId);
   }
 
-  async #call(signer, fn, ...args) {
-    for (let i = 0; ; i++) {
-      try { return await this.#send(signer, fn, args); }
-      catch (e) {
-        if (!e.rejected || i >= 3) throw e;
-        await sleep(2500);
-      }
-    }
-  }
+  #call(signer, fn, ...args) { return insist(() => this.#send(signer, fn, args)); }
 
   async #send(signer, fn, args) {
     const source = await accountOf(signer);
@@ -174,7 +185,7 @@ export class Camaleon {
     return scValToNative(sim.result.retval);
   }
 
-  create(host, { prize, colors = 4, maxRounds = 2, voteSecs = 25, revealSecs = 25 }) {
+  create(host, { prize, colors = 4, maxRounds = 3, voteSecs = 25, revealSecs = 25 }) {
     const settings = nativeToScVal(
       {
         token: Address.fromString(this.token), prize: BigInt(prize), colors, max_rounds: maxRounds,
@@ -225,22 +236,6 @@ export class Camaleon {
   game(id) { return this.#view('get_game', u32(id)); }
   votes(id) { return this.#view('vote_status', u32(id)); }
   name(id, player) { return this.#view('get_name', u32(id), addr(player)); }
-
-  /** Scores opened in a finished stage, in player order. They stay readable for
-   *  about a day. Whoever sent nothing gets 0. */
-  async scores(game, round, count) {
-    const keys = Array.from({ length: count }, (_, i) => xdr.LedgerKey.contractData(new xdr.LedgerKeyContractData({
-      contract: Address.fromString(this.id).toScAddress(),
-      key: xdr.ScVal.scvVec([nativeToScVal('Vote', { type: 'symbol' }), u32(game), u32(round), u32(i)]),
-      durability: xdr.ContractDataDurability.temporary,
-    })));
-    const out = Array(count).fill(0);
-    for (const e of (await server.getLedgerEntries(...keys)).entries) {
-      const vote = scValToNative(e.val.contractData.val);
-      if (vote.revealed) out[scValToNative(e.val.contractData.key)[3]] = vote.score;
-    }
-    return out;
-  }
 
   /** Join requests, read from contract events. */
   async joined(game, fromLedger) {

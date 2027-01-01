@@ -1,11 +1,11 @@
-// The flies each colour has eaten so far, live, above the first stretch.
+// The flies or fruit each colour has so far, live, above the game.
 import { t } from './i18n.js';
 import { h, teamVar } from './ui.js';
 
 const EVERY_MS = 250;
 
-/** `most`: the score that a position of 1 stands for. */
-export function tally(color, rivals, most) {
+/** `most`: the score that a position of 1 stands for. `drops`: points can be lost. */
+export function tally(color, rivals, most, drops = false) {
   const others = rivals?.list ?? [];
   const best = new Map(); // a guess between two messages must never make a total go down
   const teams = [0, 1, 2, 3].filter((c) => c === color || others.some((p) => p.color === c));
@@ -19,7 +19,7 @@ export function tally(color, rivals, most) {
       next = now + EVERY_MS;
       for (const p of others) {
         const at = rivals.where(p.index);
-        if (at) best.set(p.index, Math.max(best.get(p.index) ?? 0, Math.floor(at.pos * most + 0.01)));
+        if (at) best.set(p.index, Math.max(drops ? 0 : best.get(p.index) ?? 0, Math.floor(at.pos * most + 0.01)));
       }
       const totals = teams.map((c) => others.reduce((sum, p) => sum + (p.color === c ? best.get(p.index) ?? 0 : 0), c === color ? mine : 0));
       const top = Math.max(...totals);

@@ -7,12 +7,14 @@ import { Bots } from './bots.js';
 import { CONTRACT_ID } from './config.js';
 import { lang, t } from './i18n.js';
 import { chameleon } from './art.js';
-import { scene } from './scene.js';
 import { Live } from './live.js';
-import { board } from './board.js';
+import { CHANGE_SECS, COUNT_SECS, LAST_SECS, board, finalCount, score } from './board.js';
 import { lanes } from './lanes.js';
 import { howTo } from './next.js';
 import { h, mount } from './ui.js';
+
+/** This computer's address on the Wi-Fi. Only the development server knows it. */
+const LAN = import.meta.env.DEV ? import.meta.env.LAN_ADDRESS : '';
 
 export async function screenPage(id, page) {
   const host = existingWallet('host');
@@ -22,37 +24,50 @@ export async function screenPage(id, page) {
   const out = new Set();
   const refs = {};
   let view = '';
-  let busy = false;
+  let busy = ''; // what the host's button is doing
   let error = '';
-  const link = `${location.origin}${location.pathname}#/jugar/${id}`;
+  const here = `${location.origin}${location.pathname}#/jugar/${id}`;
+  // "localhost" means nothing to a phone, so the QR carries this computer's network address.
+  const link = LAN && location.hostname === 'localhost' ? here.replace('//localhost', `//${LAN}`) : here;
   const qr = await QRCode.toDataURL(link, { margin: 0, width: 640, color: { dark: '#10201a' } });
   const fromLedger = Math.max(1, (await latestLedger()) - LOOKBACK);
   await syncClock();
 
-  /** The phone page next to the big screen, to play on the same computer. */
+  /** The phone page next to the big screen, or above it in a narrow window, to play on the same computer. */
   let phone = null;
-  const closePhone = () => { phone?.remove(); phone = null; document.body.classList.remove('beside'); };
-  function playHere() {
-    if (innerWidth < 760) { window.open(link, '_blank'); return; } // no room for both
+  const besideKey = `beside:${id}`; // so it is still there after a reload
+  const closePhone = () => { phone?.remove(); phone = null; document.body.classList.remove('beside', 'solo', 'wide'); };
+  /** In the demo there is only one phone on screen, and the host's button goes under it. */
+  const phoneBar = h('div', { class: 'phone-bar' });
+  const again = () => h('button', { onclick: () => { location.hash = '#/demo'; } }, t.again);
+  const solo = (on) => { document.body.classList.toggle('solo', on); document.body.classList.toggle('wide', !on); if (phone) phone.firstChild.textContent = on ? t.seeBig : t.seeMine; };
+  /** `auto` joins with a ready nickname, so in the demo you only press start. */
+  function playHere(auto = false) {
     if (phone) return;
-    phone = h('aside', { class: 'handset' }, h('button', { class: 'link', onclick: closePhone }, t.closePhone), h('iframe', { src: link, title: t.playHere }));
+    phone = h('aside', { class: 'handset' }, h('button', { class: 'link', onclick: () => { if (auto) return solo(!document.body.classList.contains('solo')); sessionStorage.removeItem(besideKey); closePhone(); } }, t.closePhone), h('iframe', { src: auto ? `${here}/auto` : here, title: t.playHere }), phoneBar);
     document.body.append(phone);
     document.body.classList.add('beside');
+    sessionStorage.setItem(besideKey, auto ? 'auto' : '1');
+    if (auto) solo(true);
   }
+  const wasBeside = sessionStorage.getItem(besideKey);
+  if (wasBeside) playHere(wasBeside === 'auto');
 
   const isHost = (g) => host?.publicKey() === g.host;
   const act = async (label, button, job) => {
     if (busy) return;
-    busy = true; error = '';
+    busy = label; error = '';
     const old = button.textContent;
     button.disabled = true; button.textContent = label;
     try { await job(); } catch (e) { console.error(e); error = t.error; button.disabled = false; button.textContent = old; }
-    busy = false;
+    busy = '';
   };
 
   function lobby(g, list) {
     const chosen = list.filter((p) => !out.has(p.player));
-    const sign = JSON.stringify([list, [...out], error]);
+    const me = phone && existingWallet('player')?.publicKey();
+    const missingMe = Boolean(phone) && !list.some((p) => p.player === me); // starting now would leave you out
+    const sign = JSON.stringify([list, [...out], error, missingMe, busy]);
     if (view === 'lobby' && refs.sign === sign) return;
     view = 'lobby'; refs.sign = sign;
     const min = g.settings.colors;
@@ -63,36 +78,30 @@ export async function screenPage(id, page) {
       onclick: () => { out.has(p.player) ? out.delete(p.player) : out.add(p.player); lobby(g, list); },
     }, chameleon(), h('span', {}, p.name), simulated.has(p.player) && h('small', {}, t.botsNote)));
     const startBtn = h('button', {
-      disabled: chosen.length < min || chosen.length > 40,
+      disabled: Boolean(busy) || missingMe || chosen.length < min || chosen.length > 40,
       onclick: (e) => act(t.starting, e.currentTarget, () => api.start(host, id, chosen.map((p) => p.player))),
-    }, chosen.length < min ? t.need(min) : t.start);
-    const botsBtn = !bots.keys.length && h('button', { class: 'quiet', onclick: (e) => act(t.addingBots, e.currentTarget, () => bots.add(host)) }, t.bots);
+    }, missingMe ? t.waitYou : chosen.length < min ? t.need(min) : t.start);
+    phoneBar.replaceChildren(error && chosen.length < min ? again() : h('button', { disabled: startBtn.disabled, onclick: (e) => { startBtn.click(); e.currentTarget.disabled = true; e.currentTarget.textContent = busy; } },
+      busy || (chosen.length < min ? t.addingBots : startBtn.textContent)), error && h('p', { class: 'err' }, error));
+    const botsBtn = !bots.keys.length && h('button', { class: 'quiet', disabled: Boolean(busy), onclick: (e) => act(t.addingBots, e.currentTarget, () => bots.add(host)) }, t.bots);
     const cancel = h('button', { class: 'link', onclick: (e) => act('…', e.currentTarget, () => api.refund(host, id)) }, t.cancel);
     mount(h('div', { class: 'screen' },
       h('div', { class: 'top' }, h('h2', {}, `Camaleón · ${t.game(id)}`), h('h2', {}, `${fmt(g.settings.prize)} XLM`), langButton()),
       h('div', { class: 'lobby' },
         h('div', { class: 'stack' }, h('h1', {}, t.scan), h('div', { class: 'qr' }, h('img', { src: qr, alt: link })), h('a', { class: 'mono', href: link, target: '_blank' }, link)),
         h('div', { class: 'stack' }, h('h2', {}, list.length ? t.players(chosen.length) : t.waiting), mine && list.length > 0 && h('p', {}, t.approve), h('div', { class: 'crowd' }, crowd))),
-      h('div', { class: 'foot' }, mine && [startBtn, h('button', { class: 'play-here', onclick: playHere }, t.playHere), botsBtn, cancel], error && h('p', { class: 'err' }, error), h('small', {}, t.testnet))));
+      h('div', { class: 'foot' }, mine && [startBtn, h('button', { class: 'play-here', onclick: () => playHere() }, t.playHere), botsBtn, cancel], error && h('p', { class: 'err' }, error), h('small', {}, t.testnet))));
     if (mine && sessionStorage.getItem(`demo:${id}`) && botsBtn) {
       sessionStorage.removeItem(`demo:${id}`);
       botsBtn.click();
+      playHere(true); // whoever watches the demo plays in it
     }
-  }
-
-  const average = (stage, r) => t.average[stage]((r / 10).toLocaleString(lang, { maximumFractionDigits: 1 }));
-
-  function clashLine(stage, d) {
-    const team = (c, ...rest) => h('span', { class: 'duel', style: teamVar(c) }, h('b', {}, t.colors[c]), rest);
-    const tie = d.winner === NONE;
-    const [w, l, rw, rl] = d.winner === d.color_b ? [d.color_b, d.color_a, d.result_b, d.result_a] : [d.color_a, d.color_b, d.result_a, d.result_b];
-    const show = (c, r) => team(c, average(stage, r));
-    return h('div', { class: 'row' }, show(w, rw), tie ? '=' : '>', show(l, rl), h('small', {}, t.perPet), h('strong', {}, tie ? t.tie : t.change(d.converted)));
   }
 
   function jungle(g) {
     if (view !== 'jungle') {
       view = 'jungle';
+      phoneBar.replaceChildren();
       refs.lands = Array.from({ length: g.settings.colors }, (_, c) => {
         const head = h('header'); const herd = h('div', { class: 'herd' });
         return { head, herd, el: h('section', { class: 'land', style: teamVar(c) }, head, herd) };
@@ -108,9 +117,8 @@ export async function screenPage(id, page) {
     }
     if (refs.round === g.round && g.status === STATUS.PLAYING) return;
     refs.round = g.round;
-    const colors = g.players.map((p, i) => (refs.pets[i].color < 0 ? p.color : refs.pets[i].color));
-    showStage(g, colors);
-    settleTeams(g);
+    showStage(g);
+    if (g.status === STATUS.PLAYING) settleTeams(g);
   }
 
   function settleTeams(g) {
@@ -129,32 +137,26 @@ export async function screenPage(id, page) {
       const points = g.players.reduce((s, p) => s + (p.color === c ? 1 + p.points : 0), 0);
       l.head.replaceChildren(...(n ? [`${t.colors[c]} ${n}`, h('small', {}, t.points(points))] : []));
     });
-    refs.foot.replaceChildren(...(g.last.clashes.length ? g.last.clashes.map((d) => clashLine(g.last.stage, d)) : [h('p', { class: 'duel' }, t.whoWins[g.stage])]));
+    refs.foot.replaceChildren(h('p', { class: 'duel' }, g.status === STATUS.PLAYING ? t.whoWins[g.stage] : t.mostWins));
   }
 
   /** Shows how the last stage ended for a few seconds, then the current one. */
-  async function showStage(g, before) {
+  function showStage(g) {
     const over = g.status !== STATUS.PLAYING;
     const past = g.last.stage !== NONE;
-    refs.resultUntil = past ? (over ? now() + 10 : startOf(g) - LEARN_SECS) : 0;
+    refs.resultUntil = past ? (over ? Infinity : startOf(g) - LEARN_SECS) : 0;
     refs.sealed = 0;
     refs.title.textContent = past ? t.stages[g.last.stage] : '';
-    refs.stage.replaceChildren(past ? scene(g.last.stage) : '');
+    refs.stage.replaceChildren(past ? score(g) : '');
     refs.shown = past || over ? null : undefined;
     refs.lanes = null;
-    if (!past) return;
-    const round = over ? g.round : g.round - 1;
-    try {
-      const scores = await api.scores(id, round, before.length);
-      if (refs.round === g.round && refs.shown === null) refs.stage.replaceChildren(board(g.last.stage, before, g.players.map((p) => p.color), scores));
-    } catch (e) { console.warn(e); }
   }
 
   function clock(g) {
     if (refs.shown !== g.round && now() > refs.resultUntil) {
       refs.shown = g.round;
       refs.title.textContent = `${t.round(g.round, g.settings.max_rounds)} · ${t.stages[g.stage]}`;
-      refs.stage.replaceChildren(h('div', { class: 'lesson' }, scene(g.stage), howTo(g.stage)));
+      refs.stage.replaceChildren(h('div', { class: 'lesson' }, howTo(g.stage)));
       refs.lanes = null;
     }
     const wait = startOf(g) - now();
@@ -177,6 +179,7 @@ export async function screenPage(id, page) {
     const sign = `${paid}`;
     if (view === 'final' && refs.sign === sign) return;
     view = 'final'; refs.sign = sign;
+    phoneBar.replaceChildren(again());
     const c = g.winner_color;
     mount(h('div', { class: 'final', style: teamVar(c) }, chameleon('cham', c), h('h1', {}, t.wins(t.colors[c])),
       h('p', { class: 'unit' }, t.unit(fmt(g.share_value))),
@@ -224,7 +227,16 @@ export async function screenPage(id, page) {
           if (now() < Number(g.vote_ends)) refs.sealed = (await api.votes(id)).filter(Boolean).length;
         }
         if (g.status === STATUS.FINISHED) {
-          if (view === 'jungle') { jungle(g); refs.phase.textContent = t.wins(t.colors[g.winner_color]); settle(g); await sleep(8000); if (!page.alive) break; }
+          if (view === 'jungle') {
+            const nicknames = g.players.map((p) => names.get(p.addr));
+            jungle(g); refs.phase.textContent = t.changing; settle(g);
+            await sleep(LAST_SECS * 1000); if (!page.alive) break;
+            refs.title.textContent = t.finalResult; refs.phase.textContent = '';
+            refs.stage.replaceChildren(board(g, { who: nicknames })); settleTeams(g);
+            await sleep(CHANGE_SECS * 1000); if (!page.alive) break;
+            view = 'count';
+            mount(h('div', { class: 'screen counting' }, finalCount(g.players.map((p) => p.color), g.winner_color, nicknames)));
+            await sleep(COUNT_SECS * 1000); if (!page.alive) break; }
           final(g); settle(g);
         }
         if (g.status === STATUS.REFUNDED) {

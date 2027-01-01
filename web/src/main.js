@@ -8,7 +8,7 @@ import { t } from './i18n.js';
 import { practiceRivals } from './pack.js';
 import { playPage } from './play.js';
 import { screenPage } from './screen.js';
-import { bottle, chameleon, fly } from './art.js';
+import { bottle, chameleon, fly, fruit } from './art.js';
 import { h, mount } from './ui.js';
 
 function home() {
@@ -18,7 +18,7 @@ function home() {
     h('div', { class: 'stack' }, h('h1', {}, 'Camaleón'), h('p', { class: 'tag' }, t.tagline), h('p', {}, t.intro),
       h('div', { class: 'row' }, h('a', { class: 'btn', href: '#/crear' }, t.create), h('button', { class: 'quiet', onclick: () => { location.hash = '#/demo'; } }, t.demo), h('a', { href: '#/practica' }, t.practice))),
     h('form', { class: 'codeform', onsubmit: (e) => { e.preventDefault(); location.hash = `#/jugar/${Number(code.value)}`; } }, h('label', {}, t.code, code), h('button', { class: 'quiet', type: 'submit' }, t.joinCode)),
-    h('div', { class: 'rules', style: teamVar(3) }, h('h2', {}, t.rulesTitle), h('ul', {}, t.stages.map((s, i) => h('li', {}, [fly, (cls) => bottle(3, cls)][i]('rule-icon'), h('span', {}, h('strong', {}, s), h('br'), t.stageHelp[i], ' ', t.whoWins[i]))))),
+    h('div', { class: 'rules', style: teamVar(3) }, h('h2', {}, t.rulesTitle), h('ul', {}, t.stages.map((s, i) => h('li', {}, [fly, (cls) => bottle(3, cls), (cls) => fruit(0, cls)][i]('rule-icon'), h('span', {}, h('strong', {}, s), h('br'), t.stageHelp[i], ' ', t.whoWins[i]))))),
     h('div', { class: 'row small' }, h('span', {}, t.testnet), h('a', { href: explorer('contract', CONTRACT_ID), target: '_blank', rel: 'noopener' }, t.verify), langButton())));
 }
 
@@ -33,7 +33,7 @@ function createPage() {
   const prize = h('input', { type: 'number', min: '0.1', max: '5000', step: '0.1', value: '3', required: true });
   const pick = (values, chosen) => h('select', {}, values.map((v) => h('option', { value: v, selected: v === chosen }, String(v))));
   const colors = pick([2, 3, 4], 4);
-  const rounds = pick([2, 4, 6, 8], 2);
+  const rounds = pick([3, 6, 9], 3);
   const err = h('p', { class: 'err', role: 'alert' });
   const btn = h('button', { type: 'submit' }, t.create);
   mount(h('form', {
@@ -53,7 +53,7 @@ async function demoPage(page) {
   const line = h('h2', { role: 'status' });
   mount(h('div', { class: 'panel stack' }, h('div', { style: teamVar(2) }, chameleon('cham', 2)), line));
   try {
-    const id = await newGame({ prize: 3n * UNIT, colors: 4, maxRounds: 2, voteSecs: VOTE_SECS, revealSecs: 30 }, (s) => { line.textContent = s; });
+    const id = await newGame({ prize: 3n * UNIT, colors: 4, maxRounds: 3, voteSecs: VOTE_SECS, revealSecs: 30 }, (s) => { line.textContent = s; });
     sessionStorage.setItem(`demo:${id}`, '1');
     if (page.alive) location.replace(`#/pantalla/${id}`);
   } catch (e) { console.error(e); mount(h('div', { class: 'panel stack' }, h('h2', {}, t.error), h('a', { class: 'btn', href: '#/' }, t.back))); }

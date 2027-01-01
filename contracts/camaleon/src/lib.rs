@@ -1,13 +1,12 @@
 #![no_std]
 //! Camaleon: a live team game for events, with a prize held by the contract.
 //!
-//! Each round is a short game played on every phone: catch flies, or run to the
-//! tree over obstacles, which always comes last. Players send their score sealed
-//! and open it later. Nobody is eliminated: losers change colour and
-//! keep playing. The biggest team at the end takes the prize, shared by the
-//! points each member earned.
+//! Each round is a short game played on every phone: catch flies, run to the
+//! tree over obstacles, catch fruit. Players send their score sealed and open it
+//! later. Every game gives each team its share of the total, by average, and
+//! nobody is eliminated. After the last one the best sum wins, half of every
+//! other team turns into its colour, and that team shares the prize.
 
-use core::cmp::Ordering;
 use soroban_sdk::{
     contract, contracterror, contractevent, contractimpl, contracttype, token, Address, Bytes,
     BytesN, Env, String, Vec,
@@ -34,8 +33,9 @@ const TTL_EXTEND: u32 = 30 * DAY_LEDGERS;
 /// phones, so the limit is what keeps a forged one from outweighing a team.
 pub const FLY: u32 = 0;
 pub const RACE: u32 = 1;
-/// Flies eaten; percent of the way to the tree.
-pub const MAX_SCORE: [u32; 2] = [40, 100];
+pub const FRUIT: u32 = 2;
+/// Flies eaten; percent of the way to the tree; points from the fruit rain.
+pub const MAX_SCORE: [u32; 3] = [40, 100, 100];
 /// "Nothing": a round without a winner, no stage yet.
 pub const NONE: u32 = 99;
 
@@ -86,32 +86,22 @@ pub struct Player {
     pub addr: Address,
     pub start_color: u32,
     pub color: u32,
-    /// Rounds in which this player's team converted others while they were in it.
+    /// Games this player's starting team was the best at.
     pub points: u32,
     /// Revealed at least one vote. Only these players can be paid.
     pub played: bool,
     pub paid: bool,
 }
 
-/// One team against another.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Clash {
-    pub color_a: u32,
-    pub color_b: u32,
-    /// The team's average score, in tenths.
-    pub result_a: u32,
-    pub result_b: u32,
-    pub winner: u32,
-    pub converted: u32,
-}
-
-/// How a round ended, kept so the screens can show it.
+/// How a round ended, kept so the screens can show it. One item per colour.
 #[contracttype]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Outcome {
     pub stage: u32,
-    pub clashes: Vec<Clash>,
+    /// The team's average score, in tenths.
+    pub averages: Vec<u32>,
+    /// Its part of the sum of all averages. 10 000 is everything.
+    pub shares: Vec<u32>,
 }
 
 #[contracttype]
@@ -126,6 +116,8 @@ pub struct Game {
     pub reveal_ends: u64,
     pub players: Vec<Player>,
     pub last: Outcome,
+    /// The shares of every round so far, added up, for each colour.
+    pub totals: Vec<u32>,
     pub winner_color: u32,
     /// What each share is worth. See `shares_of`.
     pub share_value: i128,
@@ -232,7 +224,8 @@ impl Camaleon {
                 vote_ends: 0,
                 reveal_ends: 0,
                 players: Vec::new(&env),
-                last: Outcome { stage: NONE, clashes: Vec::new(&env) },
+                last: Outcome { stage: NONE, averages: Vec::new(&env), shares: Vec::new(&env) },
+                totals: Vec::new(&env),
                 winner_color: NONE,
                 share_value: 0,
             },
@@ -426,20 +419,10 @@ impl Camaleon {
         let seed: BytesN<32> = env.crypto().sha256(&seed).into();
         env.prng().seed(seed.into());
 
-        let mut clashes = Vec::new(&env);
-        let mut active = active_colors(&env, &g);
-        env.prng().shuffle(&mut active);
-        let mut i = 0;
-        // With an odd number of colours the last one rests this round.
-        while i + 1 < active.len() {
-            let (a, b) = (active.get_unchecked(i), active.get_unchecked(i + 1));
-            clashes.push_back(play_clash(&env, &mut g, &scores, a, b));
-            i += 2;
-        }
-        g.last = Outcome { stage: g.stage, clashes };
+        score_round(&env, &mut g, &scores);
         RoundResolved { game, round: g.round, outcome: g.last.clone() }.publish(&env);
 
-        if active_colors(&env, &g).len() == 1 || g.round >= g.settings.max_rounds {
+        if g.round >= g.settings.max_rounds {
             finish(&env, game, &mut g);
         } else {
             next_round(&env, &mut g);
@@ -561,8 +544,7 @@ fn save(env: &Env, id: u32, g: &Game) {
 
 fn next_round(env: &Env, g: &mut Game) {
     g.round += 1;
-    let last = g.round >= g.settings.max_rounds;
-    g.stage = if last || g.round % 2 == 0 { RACE } else { FLY };
+    g.stage = [FLY, RACE, FRUIT][(g.round as usize - 1) % 3];
     g.vote_ends = env.ledger().timestamp() + g.settings.vote_secs;
     g.reveal_ends = g.vote_ends + g.settings.reveal_secs;
 }
@@ -571,67 +553,55 @@ fn count_color(g: &Game, color: u32) -> u32 {
     g.players.iter().filter(|p| p.color == color).count() as u32
 }
 
-fn active_colors(env: &Env, g: &Game) -> Vec<u32> {
-    let mut out = Vec::new(env);
-    for c in 0..g.settings.colors {
-        if count_color(g, c) > 0 {
-            out.push_back(c);
-        }
-    }
-    out
-}
-
 /// Sum of a team's scores.
 fn team_score(g: &Game, scores: &Scores, color: u32) -> u32 {
     g.players.iter().zip(scores).filter(|(p, _)| p.color == color).map(|(_, s)| s).sum()
 }
 
-/// Every member of a team that converted somebody earns a point.
-fn give_points(g: &mut Game, color: u32) {
+/// Adds a game to the totals. Teams are compared by their average, so size is no
+/// advantage, and every game weighs the same. The best team earns a point for
+/// each member; in a tie, every team at the top does.
+fn score_round(env: &Env, g: &mut Game, scores: &Scores) {
+    let colors = 0..g.settings.colors;
+    let mut means = [0u32; MAX_COLORS as usize]; // in thousandths
+    for c in colors.clone() {
+        means[c as usize] = (team_score(g, scores, c) * 1000).checked_div(count_color(g, c)).unwrap_or(0);
+    }
+    let all: u32 = means.iter().sum();
+    let best = means.iter().copied().max().unwrap_or(0);
+    let (mut averages, mut shares, mut totals) = (Vec::new(env), Vec::new(env), Vec::new(env));
+    for c in colors {
+        let mean = means[c as usize];
+        let share = (mean * 10_000).checked_div(all).unwrap_or(0);
+        averages.push_back(mean / 100);
+        shares.push_back(share);
+        totals.push_back(g.totals.get(c).unwrap_or(0) + share);
+    }
+    g.last = Outcome { stage: g.stage, averages, shares };
+    g.totals = totals;
     for i in 0..g.players.len() {
         let mut p = g.players.get_unchecked(i);
-        if p.color == color {
+        if best > 0 && means[p.color as usize] == best {
             p.points += 1;
             g.players.set(i, p);
         }
     }
 }
 
-/// Two teams compare their average score, so size is no advantage. Half of the
-/// losing team changes colour.
-fn play_clash(env: &Env, g: &mut Game, scores: &Scores, a: u32, b: u32) -> Clash {
-    let (sum_a, sum_b) = (team_score(g, scores, a), team_score(g, scores, b));
-    let (size_a, size_b) = (count_color(g, a), count_color(g, b));
-    let mut clash = Clash {
-        color_a: a,
-        color_b: b,
-        result_a: sum_a * 10 / size_a,
-        result_b: sum_b * 10 / size_b,
-        winner: NONE,
-        converted: 0,
-    };
-    let (winner, loser) = match (sum_a * size_b).cmp(&(sum_b * size_a)) {
-        Ordering::Greater => (a, b),
-        Ordering::Less => (b, a),
-        Ordering::Equal => return clash,
-    };
-    let mut losers: Vec<u32> = Vec::new(env);
+/// Half of a team, rounded up, turns into the winning colour.
+fn convert(env: &Env, g: &mut Game, loser: u32, winner: u32) {
+    let mut team: Vec<u32> = Vec::new(env);
     for (i, p) in g.players.iter().enumerate() {
         if p.color == loser {
-            losers.push_back(i as u32);
+            team.push_back(i as u32);
         }
     }
-    losers.shuffle();
-    // Rounded up, so a team of one is converted too.
-    clash.converted = losers.len().div_ceil(2);
-    clash.winner = winner;
-    give_points(g, winner);
-    for i in losers.iter().take(clash.converted as usize) {
+    team.shuffle();
+    for i in team.iter().take(team.len().div_ceil(2) as usize) {
         let mut p = g.players.get_unchecked(i);
         p.color = winner;
         g.players.set(i, p);
     }
-    clash
 }
 
 /// Shares of the prize: one for finishing in the winning team, plus one per
@@ -645,7 +615,7 @@ fn shares_of(g: &Game, p: &Player) -> i128 {
 }
 
 fn finish(env: &Env, id: u32, g: &mut Game) {
-    // Most players, then most points. A full tie is broken by the round's seed.
+    // Best total, then most games won. A full tie is broken by the round's seed.
     let mut leaders: Vec<u32> = Vec::new(env);
     let mut top = (0, 0);
     for c in 0..g.settings.colors {
@@ -653,7 +623,8 @@ fn finish(env: &Env, id: u32, g: &mut Game) {
         if !team().any(|p| p.played) {
             continue; // nobody to pay in this team
         }
-        let score = (team().count() as u32, team().map(|p| p.points).sum::<u32>());
+        let won = team().map(|p| p.points).max().unwrap_or(0);
+        let score = (g.totals.get(c).unwrap_or(0), won);
         if score > top {
             top = score;
             leaders = Vec::new(env);
@@ -669,6 +640,11 @@ fn finish(env: &Env, id: u32, g: &mut Game) {
     leaders.shuffle();
     g.winner_color = leaders.get_unchecked(0);
     g.status = Status::Finished;
+    for c in 0..g.settings.colors {
+        if c != g.winner_color {
+            convert(env, g, c, g.winner_color);
+        }
+    }
 
     let prize = g.settings.prize;
     let shares: i128 = g.players.iter().map(|p| shares_of(g, &p)).sum();

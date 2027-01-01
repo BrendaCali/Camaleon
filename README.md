@@ -1,8 +1,8 @@
 # Camaleón
 
-**A live team game for events. If your team loses, you change colour and keep playing.**
+**A live team game for events. Three games with your team, and at the end the losers turn into the winning colour.**
 
-An organizer locks a prize in a Stellar contract. People at the event scan a QR code, join free and get a random colour. Everybody runs the same race on their phones, seeing the others next to them: first eating flies with the chameleon's tongue, then jumping over obstacles all the way to a tree, grabbing bottles that give each colour its own power. After each stretch, losers turn into the winner's colour and keep running. When the game ends, the biggest team takes the prize and the contract pays each member by the points they earned.
+An organizer locks a prize in a Stellar contract. People at the event scan a QR code, join free and get a random colour. Everybody runs the same race on their phones, seeing the others next to them: first eating flies with the chameleon's tongue, then jumping over obstacles all the way to a tree, grabbing bottles that give each colour its own power, and last catching the fruit that rains from the trees. After each game everybody sees how every colour is doing. When the last one ends, the colour with the best total wins, half of every other team turns into it, and the contract pays each member of the winning team by the points they earned.
 
 Built for Stellar Hacks: Full Orbit. **Testnet only, not audited, no real money.**
 
@@ -10,7 +10,7 @@ Built for Stellar Hacks: Full Orbit. **Testnet only, not audited, no real money.
 
 ## Who it is for
 
-Communities, universities and meetups that want the whole room to take part. A raffle has one winner and everybody else watches. Here nobody is eliminated: if your team loses, you join the other one and can still win with it.
+Communities, universities and meetups that want the whole room to take part. A raffle has one winner and everybody else watches. Here nobody is eliminated: everybody plays all the games, and even if your team loses you may end up in the winning one.
 
 Entry is always free and the organizer provides the prize. It is not a betting product.
 
@@ -25,57 +25,60 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and press **Watch a demo** (the page is in English or Spanish). It creates a real game on testnet with 12 simulated players. Press **Start** when they have joined. A demo takes a bit over three minutes. To try both stretches without a match, press **Practice**.
+Open http://localhost:5173 and press **Watch a demo** (the page is in English or Spanish). It creates a real game on testnet with 12 simulated players. Press **Start** when they have joined. A demo takes about five minutes. To try the three stretches without a match, press **Practice**.
 
-To play along on the same computer, press **Play here** and join before you press **Start**. To use a phone, open the site through your computer's network address, which `npm run dev` prints.
+In the demo you play too: your phone fills the window, and **See the big screen** shows what the room would see. In your own games, press **Play here** to play on the same computer. To use a phone, open the site through your computer's network address, which `npm run dev` prints.
 
 Other commands:
 
 ```bash
 npm test                      # web tests
-npm run simulate -- 40 4 2    # a full testnet game: 40 players, 4 teams, 2 stages
+npm run simulate -- 40 4 3    # a full testnet game: 40 players, 4 teams, 3 stages
 cargo test                    # contract tests, from the repository root (Rust 1.91+)
 stellar contract build        # builds the contract (Stellar CLI 30+, target wasm32v1-none)
 ```
 
 ## Rules
 
-The organizer approves the player list, and it can't change after that. Colours are dealt at random, in even teams. The race has two stretches (or four, six or eight). Everybody starts each one at the same second, with the same obstacles. The game runs on each phone, so a slow connection is no disadvantage.
+The organizer approves the player list, and it can't change after that. Colours are dealt at random, in even teams. The race has three stretches (or six or nine). Everybody starts each one at the same second, with the same obstacles and the same fruit. The game runs on each phone, so a slow connection is no disadvantage.
 
-| Stretch | What you do | Who wins | What changes |
-|---|---|---|---|
-| **Flies** | Run, and tap the flies to eat them with your tongue. The total of each colour is shown live at the top. 18 seconds | In each pair of teams, the one that ate more flies per player | Half of the losing team changes colour |
-| **Obstacles** | Tap to jump over logs, rocks, thorns, water, wasps and a low hawk, or climb to the paths above, and reach the tree before the time runs out. Bottles change your colour and give you a power for 7 seconds: red burns what is on the ground, blue swims, green jumps twice, purple shoots down what flies. Bottles come in pairs, one up and one down, and you can only take one. Water slows you down unless you swim, and a fall costs 3 seconds. A small map shows how far the tree is. 45 seconds | In each pair of teams, the one that got further per player | Half of the losing team changes colour |
+| Stretch | What you do | Who does best |
+|---|---|---|
+| **Flies** | Run, and tap the flies to eat them with your tongue. The total of each colour is shown live at the top. 18 seconds | The team that eats more flies per player |
+| **Obstacles** | Tap to jump over logs, rocks, thorns, water, wasps and a low hawk, or climb to the paths above, and reach the tree before the time runs out. Bottles change your colour and give you a power for 7 seconds: red burns what is on the ground, blue swims, green jumps twice, purple shoots down what flies. Bottles come in pairs, one up and one down, and you can only take one. Water slows you down unless you swim, and a fall costs 3 seconds. A small map shows how far the tree is. 45 seconds | The team that gets further per player |
+| **Fruit rain** | Move from side to side and catch what falls. Fruit gives 1 point and a bottle of your colour gives 2. A bottle of another colour takes 1 away and dyes you that colour for a moment, and a chili takes 1 away. Every team gets as many bottles of its own colour. 40 seconds | The team with more points per player |
 
-- In longer races, flies and obstacles alternate. Obstacles are always last. "Half" is rounded up, and a tie changes nobody.
+- Each stretch shares out 100% between the teams, according to their average score, and each team adds its percentage to its total. So every stretch weighs the same, and a bigger team has no advantage. Longer races repeat the three in the same order.
+- Nobody changes colour until the last stretch is over. Then the best total wins, and half of every other team, rounded up and drawn at random, turns into the winning colour. That makes it the colour with the most chameleons, and the phones count them one by one.
 - A player who sends no score counts as zero.
-- A stretch closes as soon as everyone has finished, or after 110 seconds. Then there is a break of about 30 seconds with a countdown: first how many chameleons each colour has and how well it did, then how the next game is played. Phones already show the next game and the seconds left while the others finish.
-- When a team converts somebody, everyone who was already in it earns a point.
-- The biggest team at the end wins the whole prize. Equal teams are decided by points.
+- A stretch closes as soon as everyone has finished, or after 110 seconds. Then there is a break of about 30 seconds with a countdown: first the percentage and the total of each colour, then how the next game is played. Phones already show the next game and the seconds left while the others finish.
+- The best team of each stretch earns a point for each of its members. If several tie at the top, all of them do.
+- The winning colour takes the whole prize, including those who have just joined it. Equal totals are decided by stretches won.
 - The prize is split into shares: one for finishing in the winning team, plus one per point. Players who never sent a score get none.
 
 ## Why it needs Stellar
 
 - **The organizer can't back out.** The prize is locked before anyone joins. It can only be refunded before the start, if nobody votes, or if a running game is abandoned for 30 minutes.
 - **Nobody can change a score.** Each phone sends a hash of its score first and opens it after the stretch closes. Seeing how the others did doesn't let anybody touch their own result.
-- **Anyone can recompute a stage.** Averages come from the revealed scores. Pairings, ties and who changes colour are seeded by their salts, so the result is the same whoever settles the round.
+- **Anyone can recompute a stage.** Averages come from the revealed scores. Ties and who changes colour are seeded by their salts, so the result is the same whoever settles the round.
 - **The game can't be stalled.** Any player's phone can settle a round or trigger the payment if the organizer's screen goes away.
 
 ## Proof on testnet
 
-Contract: [`CDQGTQKTW55RFHWGRINJ5F4XWUOBAA4UPQBSSI7UNNO6CI6DUZUHZJWR`](https://stellar.expert/explorer/testnet/contract/CDQGTQKTW55RFHWGRINJ5F4XWUOBAA4UPQBSSI7UNNO6CI6DUZUHZJWR)
+Contract: [`CCHO3REJ3R7S4RFVQORDXQTMPHUVGUSVXPIEIS4JW5T63NFLOF7TJGMG`](https://stellar.expert/explorer/testnet/contract/CCHO3REJ3R7S4RFVQORDXQTMPHUVGUSVXPIEIS4JW5T63NFLOF7TJGMG)
 
-The deployed code is `build/camaleon.wasm`, sha256 `f5c10f14e98219e8056bf6c8b0883b594afae18aa46cec15460b466ea339348e`.
+The deployed code is `build/camaleon.wasm`, sha256 `327ba012538d7316009c8ada0b42e0e659797d90ed3ebbdecb814819fbe40fbf`.
 
-A simulated game with 40 players, the maximum. All 40 scores of each stage were sent at the same time and confirmed in under 6 seconds, and all 23 winners were paid. When the public testnet server is busy it takes longer: in another run with 40 players they took up to 24 seconds, and all 40 still arrived. The scores were random; the games themselves are played by hand:
+A simulated game with 40 players, the maximum. All 40 scores of each stage were sent at the same time and confirmed in about 5 seconds, and all 25 winners were paid. The time depends on how busy the public testnet server is: with earlier versions of the contract, runs took from 6 to 24 seconds, and all 40 still arrived. The scores were random; the games themselves are played by hand:
 
 | Step | Transaction |
 |---|---|
-| Prize locked | [`a728ac13…`](https://stellar.expert/explorer/testnet/tx/a728ac135d5c15988427a1f5ead7e5e7d16c822df8867e0f9ceba6c3404b3cbb) |
-| Colours dealt | [`42559f50…`](https://stellar.expert/explorer/testnet/tx/42559f50a8f98a9b28d8867ed20de9a44ec105bd439b87253e95561e01cc2cf6) |
-| Flies settled | [`4908472e…`](https://stellar.expert/explorer/testnet/tx/4908472e68b24e8c24f9927f46534c88157cf8a715bbbd0efb92f48fbb23c7a5) |
-| Obstacles settled | [`fdb8792c…`](https://stellar.expert/explorer/testnet/tx/fdb8792c8991668bf8114f6a3ed3c1f6fae3082f6e58d5a5cd8f996b5f8d74c0) |
-| First payment batch | [`06ec7bcb…`](https://stellar.expert/explorer/testnet/tx/06ec7bcbeef9968ab5868e95b94e6adc6a4ee5a1ae84d2aa98d6e9a04cc1fb2b) |
+| Prize locked | [`0e382cdc…`](https://stellar.expert/explorer/testnet/tx/0e382cdc519d7d4d602b500eeab9afd10ee79ec7a940dd9f3902e79821567658) |
+| Colours dealt | [`f03a9951…`](https://stellar.expert/explorer/testnet/tx/f03a9951e73b730e4a9201b29ad0347bd9b5b4e4696d4fe05fbf473e9d2d56f3) |
+| Flies settled | [`140bf9a1…`](https://stellar.expert/explorer/testnet/tx/140bf9a10409cf786bbeec7478e16baec9a0489c0ce6146d421031c046e50a01) |
+| Obstacles settled | [`006de394…`](https://stellar.expert/explorer/testnet/tx/006de3943f4f9287146eebd813fc42c21b39e740dc0275b58d81d977ad2a0cca) |
+| Fruit rain settled, colours changed | [`fa1f421c…`](https://stellar.expert/explorer/testnet/tx/fa1f421c3f2df7eb9e147df23d3e28fa0c09c0bf4822317175ae6b3b871f1e23) |
+| First payment batch | [`13889378…`](https://stellar.expert/explorer/testnet/tx/138893782864685c8c4415edef0d2c35b31f8dc5f1e3420f785b5875780fa3bc) |
 
 ## Code map
 
@@ -86,23 +89,24 @@ A simulated game with 40 players, the maximum. All 40 scores of each stage were 
 | `web/src/game.js` | Contract calls, shared by the pages and the simulator |
 | `web/src/screen.js` | Big screen and organizer controls |
 | `web/src/play.js` | The phone |
-| `web/src/hunt.js`, `race.js` | The two stretches |
-| `web/src/tally.js` | Flies eaten by each colour, live |
+| `web/src/hunt.js`, `race.js`, `fruits.js` | The three stretches |
+| `web/src/orchard.js` | What falls in the fruit rain, the same for a whole match, and what it is worth |
+| `web/src/tally.js` | Flies or fruit of each colour, live |
 | `web/src/track.js`, `run.js` | Obstacles and bottles, the same for a whole match, and the rules of the obstacle stretch |
-| `web/src/next.js`, `web/src/trail.js` | The break between games; the map to the tree and the names |
+| `web/src/next.js`, `web/src/clip.js`, `web/src/trail.js` | The break between games, with a short animation of how each one is played; the map to the tree and the names |
 | `web/src/live.js`, `web/src/pack.js` | Where everybody is, live, and the other runners on your phone |
 | `web/src/lanes.js` | The whole race, live on the big screen |
-| `web/src/board.js`, `web/src/stats.js` | The table of teams after each stretch |
+| `web/src/board.js`, `web/src/stats.js` | The table after each stretch, the change of colours and the final count |
 | `web/src/jungle.js`, `web/src/sound.js` | The moving background, and sounds made in code |
-| `web/src/scene.js`, `web/src/art.js` | The big screen's strip and all the drawings, as SVG code |
+| `web/src/art.js` | All the drawings, as SVG code |
 | `web/src/bots.js` | Simulated players |
 
 There is no backend of our own. The pages read and write Stellar directly, and live positions go through two free public MQTT relays (EMQX and HiveMQ).
 
 ## What is simulated, and known limits
 
-- **Scores are reported by the players' phones.** Somebody who can program could send a false one. The contract rejects impossible scores (over 40 flies or 100%), so a cheater counts as one very good player, no more. That is fine for small event prizes and not for large ones.
-- **Live positions are only for show.** They carry the game number, the player's place in the list and how far it has got, with no names or wallets. Anybody could read or fake them, but scores and prizes come only from the contract. The live count of flies comes from them too. If the relays fail, you run without seeing the others, and the table after each stretch still comes from Stellar. A phone shows up to 10 rivals; the big screen shows everybody.
+- **Scores are reported by the players' phones.** Somebody who can program could send a false one. The contract rejects impossible scores (over 40 flies, 100% of the way or 100 fruit points), so a cheater counts as one very good player, no more. That is fine for small event prizes and not for large ones.
+- **Live positions are only for show.** They carry the game number, the player's place in the list how far it has got and, in the fruit rain, where it stands, with no names or wallets. Anybody could read or fake them, but scores and prizes come only from the contract. The live count of flies and fruit comes from them too. If the relays fail, you run without seeing the others, and the table after each stretch still comes from Stellar. A phone shows up to 10 rivals; the big screen shows everybody.
 - In **Practice**, the other runners are made up.
 - The demo's 12 players are bots with random scores. They are labelled as simulated and sign real testnet transactions.
 - The prize is testnet XLM. The contract accepts any Stellar asset contract, but the pages only offer XLM.

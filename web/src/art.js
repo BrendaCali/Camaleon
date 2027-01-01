@@ -114,3 +114,26 @@ export const bottle = (i, cls = 'potion') => svg('0 0 80 104', `
   <path d="M30 19H50V34C66 40 75 54 75 68C75 88 60 100 40 100C20 100 5 88 5 68C5 54 14 40 30 34z" fill="#fff" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/>
   <path d="M10 60C22 54 32 66 44 60C54 55 62 56 70 60C74 82 60 96 40 96C20 96 6 82 10 60z" fill="var(--team)"/>
   <g transform="translate(21 55) scale(.8)">${POWER[i]}</g>`, cls);
+
+// What falls in the fruit rain.
+const FRUITS = [
+  // Strawberry
+  `<path d="M40 74C18 62 8 42 14 28C20 18 34 20 40 24C46 20 60 18 66 28C72 42 62 62 40 74z" fill="#ff5a5f" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M40 26L24 28L30 18L22 10L36 14L40 4L44 14L58 10L50 18L56 28z" fill="#43b45c" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><g fill="#ffe9a8"><ellipse cx="28" cy="40" rx="2" ry="3.2"/><ellipse cx="42" cy="38" rx="2" ry="3.2"/><ellipse cx="54" cy="42" rx="2" ry="3.2"/><ellipse cx="35" cy="53" rx="2" ry="3.2"/><ellipse cx="47" cy="55" rx="2" ry="3.2"/></g>`,
+  // Orange
+  `<circle cx="40" cy="44" r="29" fill="#ffa62b" stroke="${INK}" stroke-width="4"/><path d="M40 16C44 6 56 4 64 8C60 18 50 22 40 16z" fill="#43b45c" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M22 40a19 19 0 0 1 11-13" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="5" stroke-linecap="round"/>`,
+  // Banana
+  `<path d="M16 14C16 46 34 66 66 64C70 62 71 57 68 54C50 52 34 38 28 12C25 7 17 8 16 14z" fill="#ffdc4a" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M22 22C26 42 40 56 58 60" fill="none" stroke="${INK}" stroke-opacity=".3" stroke-width="3.5" stroke-linecap="round"/><path d="M15 15l3-9h8l3 7" fill="#8a5a34" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/>`,
+];
+export const fruit = (i, cls = 'fruit-art') => svg('0 0 80 80', FRUITS[i], cls);
+
+export const chili = (cls = 'fruit-art') => svg('0 0 80 80', `<path d="M48 20C62 24 64 42 54 55C44 68 26 74 10 70C26 66 34 56 36 42C37 32 38 22 48 20z" fill="#d81f2e" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M40 24C44 14 56 14 60 26C54 30 46 28 40 24z" fill="#43b45c" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round"/><path d="M50 17C50 10 54 6 60 5" fill="none" stroke="${INK}" stroke-width="6" stroke-linecap="round"/><path d="M50 34C50 44 45 52 38 58" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="4" stroke-linecap="round"/>`, cls);
+
+/** The leaves the fruit falls from. */
+export const canopy = (cls = 'canopy') => {
+  const el = svg('0 0 400 110', `<path d="M0 0H400V62C388 88 358 88 346 68C334 98 296 98 284 72C270 104 230 104 218 74C204 100 166 102 154 72C142 98 104 98 92 70C80 92 46 94 36 70C26 84 8 82 0 66z" fill="#4fa95c" stroke="${INK}" stroke-width="4"/><g fill="#6cc277"><circle cx="60" cy="34" r="22"/><circle cx="190" cy="40" r="26"/><circle cx="318" cy="34" r="24"/></g>`, cls);
+  el.setAttribute('preserveAspectRatio', 'none');
+  return el;
+};
+
+/** The hand that shows how to play. */
+export const hand = (cls = 'hand') => svg('0 0 60 70', `<path d="M22 36V10C22 2 34 2 34 10V30C34 25 44 25 44 32C45 28 54 29 54 36V48C54 60 46 67 36 67C26 67 21 62 16 54L7 41C3 34 11 29 16 34z" fill="#fff" stroke="${INK}" stroke-width="4" stroke-linejoin="round"/><path d="M34 30V40M44 33V42" stroke="${INK}" stroke-opacity=".5" stroke-width="3" stroke-linecap="round"/>`, cls);

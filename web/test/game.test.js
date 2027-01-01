@@ -3,8 +3,9 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { readMoves, unpack } from '../src/live.js';
 import { leap, newRun, scoreOf, step } from '../src/run.js';
-import { teamStats } from '../src/stats.js';
+import { standings } from '../src/stats.js';
 import { track } from '../src/track.js';
+import { addUp, rain, worth } from '../src/orchard.js';
 import { MAX_SCORE, botScore, newSalt, sealOf, shareOf, stageAfter } from '../src/game.js';
 
 test('seal matches the byte layout used by the contract', () => {
@@ -88,23 +89,24 @@ test('each bottle gives its own power', () => {
   assert.deepEqual(jumpsWith(-1), [true, false, false]);
 });
 
-test('the table after a stretch counts chameleons and scores by colour', () => {
-  const [first, second] = teamStats(0, [0, 0, 1, 1], [0, 0, 0, 1], [20, 10, 6, 4]);
-  assert.deepEqual([first.color, first.now, first.average, first.percent], [0, 3, 15, 75]);
-  assert.deepEqual([second.color, second.now, second.average, second.percent], [1, 1, 5, 25]);
-  assert.equal(teamStats(1, [0, 0, 1], [0, 0, 0], [80, 40, 0])[0].percent, 60);
+test('the table orders the colours by total, and counts who changed', () => {
+  const player = (start_color, color) => ({ start_color, color });
+  const g = { players: [player(0, 1), player(0, 0), player(1, 1), player(1, 1)], last: { averages: [150, 50], shares: [7500, 2500] }, totals: [9000, 11000] };
+  const [first, second] = standings(g);
+  assert.deepEqual(first, { color: 1, size: 2, now: 3, average: 5, percent: 25, total: 110 });
+  assert.deepEqual(second, { color: 0, size: 2, now: 1, average: 15, percent: 75, total: 90 });
 });
 
 test('the phone announces the same next stage as the contract', () => {
   const order = (last) => Array.from({ length: last }, (_, i) => stageAfter({ round: i + 1, settings: { max_rounds: last } }));
   assert.deepEqual(order(2), [1, 99]);
-  assert.deepEqual(order(3), [1, 1, 99]);
-  assert.deepEqual(order(4), [1, 0, 1, 99]);
+  assert.deepEqual(order(3), [1, 2, 99]);
+  assert.deepEqual(order(6), [1, 2, 0, 1, 2, 99]);
 });
 
 test('positions from a public relay are checked before use', () => {
   assert.deepEqual(readMoves('[2,[[0,500,1]]]'), { round: 2, list: [[0, 500, 1]] });
-  for (const bad of ['', '{}', '[1]', '[1,[[40,1,0]]]', '[1,[[0,1001,0]]]', '[1,[[0,"9",0]]]', '[1,[[0,5]]]']) assert.equal(readMoves(bad), null, bad);
+  for (const bad of ['', '{}', '[1]', '[1,[[40,1,0]]]', '[1,[[0,1001,0]]]', '[1,[[0,"9",0]]]', '[1,[[0,5]]]', '[1,[[0,5,0,1001]]]']) assert.equal(readMoves(bad), null, bad);
 });
 
 test('packets that arrive together or in pieces are put back together', () => {
@@ -113,4 +115,18 @@ test('packets that arrive together or in pieces are put back together', () => {
   assert.equal(all.length, 2);
   assert.deepEqual([...all[1][1]], [1, 2, 3]);
   assert.deepEqual([...rest], [0x30, 3, 1]);
+});
+
+test('the fruit rain is the same for everybody, and its points follow the rules', () => {
+  assert.deepEqual(rain(7003), rain(7003));
+  assert.notDeepEqual(rain(7003), rain(7004));
+  for (let seed = 0; seed < 200; seed++) {
+    const list = rain(seed);
+    const perfect = list.filter((item) => worth(item) > 0).reduce((sum, item) => sum + worth(item), 0);
+    assert.ok(perfect > 20 && perfect < MAX_SCORE[2], `seed ${seed}: ${perfect}`);
+    assert.ok(list.every((item) => item.x > 0 && item.x < 1));
+  }
+  assert.deepEqual([{ kind: 'fruit' }, { kind: 'bottle', away: 0 }, { kind: 'bottle', away: 2 }, { kind: 'chili' }].map(worth), [1, 2, -1, -1]);
+  assert.equal(addUp(0, { kind: 'chili' }), 0);
+  assert.equal(addUp(99, { kind: 'bottle', away: 0 }), 100);
 });

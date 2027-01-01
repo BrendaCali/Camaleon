@@ -97,7 +97,6 @@ details { width: 100%; text-align: left; } summary { cursor: pointer; font-weigh
 
 /* The strip on the big screen */
 .stage { background: #d9f0c8; color: var(--ink); min-height: clamp(150px, 27vh, 260px); display: grid; align-items: end; overflow: hidden; }
-.stage .scene { max-width: 900px; }
 .scene { position: relative; display: flex; justify-content: space-around; align-items: end; width: 100%; margin: 0 auto; padding: 34px 16px 0; }
 .scene .actor { width: clamp(64px, 11vw, 130px); display: grid; align-items: end; } .scene .actor > * { grid-area: 1 / 1; width: 100%; }
 .scene .roaming { position: absolute; top: 0; translate: -50% 0; animation: roam 5s ease-in-out infinite alternate; }
@@ -190,8 +189,9 @@ details { width: 100%; text-align: left; } summary { cursor: pointer; font-weigh
 
 /* Everybody's race at once */
 .sprinter.gliding { transition: left .3s linear; } .sprinter.gliding.first span { opacity: 0; } .sprinter.gliding.named { z-index: 90 !important; } .sprinter.gliding.named span { opacity: 1; background: #ffffffe6; border-radius: 8px; padding: 0 8px; }
-.replay { position: relative; width: 100%; height: 100%; min-height: clamp(210px, 38vh, 400px); overflow: hidden; background: repeating-linear-gradient(#d9f0c8 0 14%, #cbe8b6 14% 28%); color: var(--ink); }
-.flag { position: absolute; right: 0; top: 0; bottom: 0; width: 14px; background: repeating-conic-gradient(var(--ink) 0 25%, #fff 0 50%) 0 0 / 14px 14px; }
+.replay.field { position: relative; width: 100%; height: 100%; min-height: clamp(210px, 38vh, 400px); overflow: hidden; border: 0; color: var(--ink); --soil: 62%; --end: 74px; } .replay.to-tree { --end: 130px; }
+.replay .roaming { position: absolute; width: 34px; animation: roam-here 3s ease-in-out infinite alternate; } .replay .roaming .fly { width: 100%; } @keyframes roam-here { to { transform: translate(60px, 26px); } }
+.replay .prop { position: absolute; width: 44px; } .replay .prop svg { display: block; width: 100%; } .replay .end { position: absolute; right: 4px; bottom: 16%; width: clamp(110px, 15vw, 190px); } .replay .end svg { display: block; width: 100%; }
 .sprinter { position: absolute; width: var(--pet); } .sprinter span { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; font-size: .85rem; font-weight: 800; white-space: nowrap; opacity: 0; }
 .sprinter.first span, .sprinter.mine span { opacity: 1; } .sprinter.mine span { background: var(--ink); color: #fff; border-radius: 8px; padding: 1px 8px; } .sprinter.first { z-index: 98 !important; }
 
@@ -228,6 +228,78 @@ details { width: 100%; text-align: left; } summary { cursor: pointer; font-weigh
 .way { position: relative; flex: 1; height: 8px; margin: 12px 0 12px 12px; border-radius: 4px; background: #b98a4e; } .way .dot { position: absolute; top: 50%; translate: -50% -50%; width: 13px; height: 13px; border-radius: 50%; background: var(--team); border: 2px solid var(--ink); transition: left .4s linear; } .way .dot[hidden] { display: none; } .way .here { position: absolute; bottom: -4px; translate: -50% 0; width: 30px; z-index: 2; } .way .here svg { display: block; width: 100%; }
 
 /* Playing on the same computer as the big screen */
-.handset { position: fixed; top: 0; right: 0; bottom: 0; width: 380px; display: grid; grid-template-rows: auto 1fr; padding: 8px 12px 12px; background: var(--ink); z-index: 100; } .handset iframe { width: 100%; height: 100%; border: 4px solid #fff; border-radius: 22px; background: var(--ink); }
-.beside #app { margin-right: 380px; } .beside .play-here { display: none; } .screen:not(.live) .foot { position: sticky; bottom: 0; background: var(--ink); z-index: 9; }
+.handset { position: fixed; top: 0; right: 0; bottom: 0; width: var(--phone); display: grid; grid-template-rows: auto 1fr; padding: 8px 12px 12px; background: var(--ink); z-index: 100; } .handset iframe { width: 100%; height: 100%; border: 4px solid #fff; border-radius: 22px; background: var(--ink); }
+body { --phone: clamp(290px, 46vw, 380px); } .beside #app { margin-right: var(--phone); } .beside .play-here { display: none; } .screen:not(.live) .foot { position: sticky; bottom: 0; background: var(--ink); z-index: 9; }
 @media (max-width: 1250px) { .beside .lobby { grid-template-columns: 1fr; } .beside .qr { max-width: 200px; } }
+@media (max-width: 559px) { .handset { left: 0; width: auto; bottom: auto; height: calc(100dvh - 132px); } .beside #app { margin-right: 0; padding-top: calc(100dvh - 132px); } .beside .foot { padding: 12px 20px; min-height: 0; } }
+@media (max-width: 1100px) { .beside .top { padding: 12px 14px; gap: 8px 16px; } .beside .top h2 { font-size: 1.15rem; } }
+@media (max-height: 760px) { .phone .me:not(.small) { width: 130px; } .phone .big { font-size: 2rem; } }
+/* Narrow phones, and the player's game beside the big screen: results stay inside the edge. */
+.phone, .phone .mid { grid-template-columns: minmax(0, 1fr); }
+.board li { grid-template-columns: 58px minmax(0, 1fr); }
+@media (max-width: 340px) {
+  .phone .board .line { gap: 5px; font-size: .75rem; } .phone .board em { padding: 0 5px; } .phone .board .line strong { font-size: .95rem; }
+}
+/* Playing beside the big screen: everything fits the window, and the scene gets the room, not the colour columns. */
+@media (min-width: 560px) {
+  .beside .screen.live { height: 100dvh; grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  .beside .stage { min-height: 0; overflow: auto; } .beside .replay.field { min-height: 0; }
+  .beside .jungle { --pet: 36px !important; max-height: 34dvh; } .beside .land header { padding: 8px 8px 6px; font-size: 1rem; }
+  .beside .herd { gap: 4px 6px; padding: 0 8px 8px; } .beside .herd div { font-size: .68rem; }
+  .beside .live .foot { min-height: 0; padding: 8px 14px; gap: 4px 16px; } .beside .live .foot, .beside .duel { font-size: .9rem; }
+  .beside .final { gap: 12px; } .beside .final .cham { width: min(24vw, 24vh); } .beside .final h1 { font-size: 3rem; }
+}
+/* Only the player's game, as one whole phone. */
+.solo { overflow: hidden; } .solo #app { visibility: hidden; height: 100dvh; overflow: hidden; padding: 0; margin: 0; }
+.solo .handset { left: 0; width: auto; height: auto; bottom: 0; justify-items: center; } .solo .handset iframe { max-width: 460px; }
+.phone-bar { display: none; } .solo .handset { grid-template-rows: auto 1fr auto; } .solo .phone-bar:not(:empty) { display: grid; gap: 6px; width: 100%; max-width: 460px; padding-top: 10px; text-align: center; }
+form[hidden] { display: none; }
+/* The demo's other view: only the big screen. The game keeps running out of sight. */
+.wide.beside #app { margin: 0; padding: 0; }
+.wide .handset { inset: auto 14px 14px auto; width: auto; height: auto; display: block; padding: 0; background: none; } .wide .handset iframe { position: fixed; left: 0; top: 0; width: 380px; height: 100dvh; visibility: hidden; pointer-events: none; }
+.wide .handset > button { background: #fff; color: var(--ink); text-decoration: none; padding: 10px 18px; border-radius: 16px; }
+
+/* The fruit rain */
+.orchard { touch-action: none; cursor: ew-resize; } .orchard .canopy { position: absolute; left: -2%; top: -6px; width: 104%; height: 116px; z-index: 5; }
+.picker { position: absolute; left: 50%; bottom: calc(var(--soil) - 8%); width: 124px; margin-left: -62px; z-index: 4; } .picker > .tag { background: var(--ink); color: #fff; } .picker.still .walk * { animation-play-state: paused; }
+.picker .cham { transition: --body .2s, --belly .2s; } .picker.left .cham, .strolls.left .cham { scale: -1 1; }
+.drop { position: absolute; left: 0; top: 0; width: 54px; z-index: 3; will-change: transform; } .drop svg { display: block; width: 100%; } .drop.bottle { width: 50px; } .drop.own svg { filter: drop-shadow(0 0 7px #fff) drop-shadow(0 0 7px #ffe27a); } .drop.lost { transition: opacity .3s; opacity: 0; }
+.orchard .plus { z-index: 7; margin-left: -18px; } .plus.less { color: #c2121f; } .orchard .said { top: 150px; font-size: 1.6rem; padding: 0 12px; }
+.strolls { position: absolute; left: 0; bottom: calc(var(--soil) - 6% + var(--lane) * .55%); width: 70px; margin-left: -35px; } .strolls[hidden] { display: none; } .strolls > div { position: relative; } .strolls .tag { font-size: .7rem; padding: 0 6px; margin-bottom: calc(var(--tier) * 15px); }
+.replay .canopy { position: absolute; left: -2%; top: -4px; width: 104%; height: 64px; z-index: 2; } .replay .raining { position: absolute; top: 10%; width: 34px; animation: rains 2.6s linear infinite; } .replay .raining svg { display: block; width: 100%; } @keyframes rains { 85% { opacity: 1; } to { top: 78%; opacity: 0; } }
+.scene .treat { width: clamp(34px, 5vw, 60px); padding-bottom: 12px; }
+
+/* The short animation in the instructions */
+.clip { position: relative; width: min(300px, 100%); height: 176px; margin: 0 auto; overflow: hidden; border: 4px solid var(--ink); border-radius: 20px; background: #aee3f0; }
+.clip-back.field { position: absolute; left: 0; top: 0; width: 200%; height: 200%; border: 0; transform: scale(.5); transform-origin: 0 0; } .clip-set { position: absolute; left: 50%; top: 0; width: 300px; height: 100%; margin-left: -150px; }
+.bit { position: absolute; left: 0; top: 0; will-change: transform; } .bit svg { display: block; width: 100%; } .me-clip { width: 76px; } .me-clip [hidden] { display: none; }
+.fly-clip { width: 38px; margin: -15px 0 0 -19px; } .log-clip { width: 50px; margin: 104px 0 0 -25px; } .potion-clip { width: 34px; margin: 96px 0 0 -17px; } .tree-clip { width: 112px; margin: 32px 0 0 0; } .drop-clip { width: 36px; margin: -18px 0 0 -18px; } .drop-clip.own svg { filter: drop-shadow(0 0 5px #fff) drop-shadow(0 0 5px #ffe27a); }
+.tongue-clip { position: absolute; inset: 0; width: 300px; height: 176px; } .tongue-clip path { fill: none; stroke-linecap: round; } .tongue-clip .edge { stroke: var(--ink); stroke-width: 12; } .tongue-clip .flesh { stroke: #ff7f9f; stroke-width: 7; }
+.finger { width: 34px; margin: -3px 0 0 -16px; z-index: 5; transform-origin: 16px 4px; } .ring { width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 5px solid #fff; z-index: 4; }
+.sign { font-size: 1.5rem; line-height: 1; color: var(--ink); text-shadow: 0 0 4px #fff, 0 0 4px #fff; z-index: 6; } .sign.less { color: #c2121f; }
+.power-clip { left: auto; right: 10px; top: 10px; padding: 3px 10px; border-radius: 10px; border: 3px solid var(--ink); background: var(--team); color: var(--ink); font-size: .85rem; }
+/* On a short phone the animation says it, so the small print makes room for it. */
+@media (max-height: 820px) {
+  .phone:has(.clip) { padding-top: 14px; padding-bottom: 12px; gap: 8px; } .phone .mid:has(.clip) { gap: 8px; } .phone .mid:has(.clip) > p { margin: 0; }
+  .phone .howto { gap: 7px; } .phone .howto > p:not(.big), .phone .mid:has(.clip) > small { display: none; } .phone .howto .big { font-size: 1.2rem; }
+  .phone .mid:has(.clip) > .big { font-size: 1.6rem; } .phone .countdown b { font-size: 1.4rem; padding: 0 10px; }
+}
+@media (max-height: 640px) { .clip { height: 150px; } .clip-set, .clip-back.field { margin-top: -26px; } }
+.stage:has(.lesson) { align-items: center; } .lesson { padding-top: 14px; }
+
+/* Every chameleon by name, in the results */
+.board li { display: block; padding: 8px 14px; } .board .count { display: inline-block; }
+.crew { display: flex; flex-wrap: wrap; gap: 2px 8px; min-height: 24px; margin: 2px 0 4px; } .member { position: relative; z-index: 1; display: grid; justify-items: center; width: var(--one, 46px); font-size: var(--nick, .72rem); font-weight: 700; line-height: 1.1; color: var(--ink); } .member > svg { width: calc(var(--one, 46px) * .84); } .member > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; } .member.mine > span { background: var(--ink); color: #fff; border-radius: 6px; }
+.small .member { --one: 38px; --nick: .62rem; } .tiny .member { --one: 30px; --nick: .54rem; } .small .crew, .tiny .crew { gap: 1px 4px; }
+
+/* The final count */
+.final-count { display: grid; gap: 14px; justify-items: center; align-content: center; width: 100%; text-align: center; } .screen.counting { grid-template-rows: 1fr; padding: 20px; }
+.piles { display: flex; gap: 8px; width: 100%; max-width: 900px; align-items: stretch; } .pile { flex: 1 1 0; min-width: 0; display: grid; align-content: start; justify-items: center; gap: 4px; padding: 10px 4px; border-radius: 18px; border: 4px solid var(--ink); background: var(--team); color: var(--ink); min-height: 230px; transition: transform .4s, opacity .4s; }
+.pile > b { font-size: 3.4rem; line-height: 1; font-variant-numeric: tabular-nums; } .pile .crew { justify-content: center; } .pile.wins { transform: translateY(-8px) scale(1.04); box-shadow: 0 0 0 5px #fff; } .pile.loses { opacity: .75; }
+.phone .pile .member { --one: 32px; --nick: .58rem; } .phone .final-count.small .pile .member { --one: 30px; --nick: .54rem; } .phone .final-count.tiny .pile .member { --one: 22px; --nick: .44rem; } .pile .crew { gap: 2px; } .final-count h2 { margin-bottom: 6px; }
+@media (max-height: 820px) { .phone .board li { padding: 5px 12px; } .phone .board { gap: 6px; } .phone .mid:has(.board) { gap: 8px; } .phone .mid:has(.board) > p { margin: 0; } .phone .mid:has(.board) > .big { font-size: 1.7rem; } .phone:has(.board) { padding-top: 14px; padding-bottom: 10px; gap: 6px; } .phone .board .member { --one: 38px; --nick: .64rem; } .phone .board.small .member { --one: 32px; --nick: .56rem; } .phone .board.tiny .member { --one: 27px; --nick: .5rem; } .phone .board small { display: none; } .phone .crew { min-height: 18px; margin: 0 0 2px; } }
+.screen.counting .member { --one: 74px; --nick: .95rem; } .screen.counting .small .member { --one: 62px; --nick: .85rem; } .screen.counting .tiny .member { --one: 48px; --nick: .68rem; } .screen.counting .verdict { font-size: 2.2rem; } .screen.counting .piles { max-width: 1100px; } .screen.counting .pile > b { font-size: 5rem; }
+
+/* After each game: how every colour is doing */
+.score li { display: block; padding: 9px 16px; } .score li > * + * { margin-top: 5px; } .score .line { display: flex; align-items: center; gap: 10px; } .score .line > * { flex: none; } .score .percent { font-size: 1.7rem; line-height: 1; } .score .line { justify-content: space-between; } .score .line span { font-size: .95rem; text-align: left; }
+@media (max-height: 740px) { .phone .board:not(.score) .member { --one: 32px; --nick: .58rem; } .phone .crew { gap: 1px 4px; } .phone .board:not(.score) li { padding: 3px 12px; } .phone .mid:has(.crew) { gap: 5px; } .phone .mid:has(.crew) h2 { font-size: 1.1rem; margin: 0; } .phone .mid:has(.crew) > .big { font-size: 1.4rem; } .phone .pile .member { --one: 28px; } .phone .pile { min-height: 180px; } .phone .pile > b { font-size: 2.6rem; } }
