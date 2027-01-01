@@ -8,6 +8,10 @@ Built for Stellar Hacks: Full Orbit. **Testnet only, not audited, no real money.
 
 **Play it: https://brendacali.github.io/Camaleon/** (press **Watch a demo**)
 
+**Watch the one-minute video: https://youtu.be/2ZhFxvyKxL0**
+
+![The home page: four chameleons running through the jungle, and the live Stellar ledger](docs/img/home.png)
+
 <p>
   <img src="docs/img/race.png" alt="The fruit rain on the big screen: every player live, and the four teams below" width="70%">
   <img src="docs/img/phone.png" alt="The obstacle stretch on a phone, running with the red power" width="21%">
@@ -17,7 +21,11 @@ Built for Stellar Hacks: Full Orbit. **Testnet only, not audited, no real money.
 |---|---|
 | ![The lobby: a QR code, the prize and the players who joined](docs/img/lobby.png) | ![The final screen: the winning colour and what each player received](docs/img/paid.png) |
 
-Real screenshots: three from testnet demos with 12 simulated players, and the phone in **Practice**, where the other runners are made up.
+<p>
+  <img src="docs/img/prize.png" alt="A winner sees the prize on the phone, and then the same prize in the wallet" width="60%">
+</p>
+
+Real screenshots, from testnet games where 12 of the players are simulated. The phone running the obstacles is in **Practice**, where the other runners are made up. In the video, the three phones are simulated too, and so is the camera that reads the QR code.
 
 ## Who it is for
 
