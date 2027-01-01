@@ -139,6 +139,9 @@ export async function playPage(id, page) {
     playGame(g, index);
   }
 
+  /** A shower of paper in the four colours, for whoever won something. */
+  const confetti = () => h('div', { class: 'confetti', 'aria-hidden': 'true' }, Array.from({ length: 36 }, (_, i) => h('i', { style: { ...teamVar(i % 4), left: `${(i * 37) % 100}%`, 'animation-delay': `${(i % 9) * 0.22}s`, 'animation-duration': `${2.4 + (i % 5) * 0.35}s` } })));
+
   function finished(g, p) {
     // Whoever has just played sees the change of colours and the count first.
     const since = news ? now() - news.until : Infinity;
@@ -153,9 +156,9 @@ export async function playPage(id, page) {
     const msg = h('p', { class: 'err', role: 'alert' });
     const btn = h('button', { type: 'submit' }, t.send);
     show(`end${p.paid}`, p.color, pet(p.color), h('p', { class: 'big' }, t.wins(t.colors[g.winner_color])),
-      prize > 0n ? [h('p', {}, t.youGot), h('p', { class: 'money' }, fmt(prize)), h('p', {}, `XLM · ${t.points(sharesOf(g, p))}`), !p.paid && h('p', {}, t.payComing)]
+      prize > 0n ? [confetti(), h('div', { class: 'prize-card' }, h('p', {}, t.youGot), h('p', { class: 'money' }, fmt(prize)), h('p', {}, `XLM · ${t.points(sharesOf(g, p))}`)), !p.paid && h('p', {}, t.payComing)]
         : h('p', {}, p.played ? t.notWinner(t.colors[p.color]) : t.noPrize),
-      h('p', { class: 'row' }, h('a', { href: '#/billetera', target: '_top' }, w.open), h('a', { href: explorer('account', addr), target: '_blank', rel: 'noopener' }, w.history)),
+      h('p', { class: 'row after' }, h('a', { class: 'btn', href: '#/billetera', target: '_top' }, w.open), h('a', { href: explorer('account', addr), target: '_blank', rel: 'noopener' }, w.history)),
       p.paid && h('details', {}, h('summary', {}, t.sendOut), h('form', {
         class: 'stack',
         onsubmit: async (e) => {

@@ -43,7 +43,7 @@ export function homePage(page) {
     h('section', { class: 'block' }, h('h2', {}, w.howTitle),
       h('ol', { class: 'steps' }, w.how.map(([a, b], i) => h('li', { style: teamVar([0, 2, 3][i]) }, h('b', { class: 'num' }, String(i + 1)), h('h3', {}, a), h('p', {}, b))))),
     h('section', { class: 'block' }, h('h2', {}, w.gamesTitle),
-      h('ul', { class: 'games' }, t.stages.map((s, i) => h('li', {}, [fly, (c) => bottle(3, c), (c) => fruit(0, c)][i]('game-art'), h('div', {}, h('h3', {}, s), h('p', {}, t.stageHelp[i])))))),
+      h('ul', { class: 'games' }, t.stages.map((s, i) => h('li', { class: `game${i}` }, [fly, (c) => bottle(3, c), (c) => fruit(0, c)][i]('game-art'), h('div', {}, h('h3', {}, s), h('p', {}, t.stageHelp[i])))))),
     h('footer', { class: 'block foot-note' }, h('p', {}, h('b', {}, `${w.testnet}. `), w.testnetLong),
       h('p', { class: 'row' }, h('a', { href: explorer('contract', CONTRACT_ID), target: '_blank', rel: 'noopener' }, w.contract), h('a', { href: 'https://github.com/BrendaCali/Camaleon', target: '_blank', rel: 'noopener' }, w.code))));
 }

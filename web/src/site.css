@@ -71,3 +71,19 @@ input[type=range] { padding: 0; border: 0; min-height: 44px; accent-color: var(-
 @media (max-width: 420px) { .logo { font-size: 0; gap: 0; } .side { gap: 2px; } .chip { padding: 8px 10px; gap: 6px; font-size: .92rem; } .side .link { padding: 8px 4px; font-size: .92rem; } .by-qr { grid-template-columns: minmax(0, 1fr); } .by-qr img { max-width: 200px; } .pair { grid-template-columns: minmax(0, 1fr); } }
 
 .usd { display: grid; gap: 2px; } .usd b { font-size: 1.2rem; } .usd small { max-width: 42ch; }
+
+/* Full colour, and buttons with some body: this is a game. */
+.site { background: linear-gradient(var(--line) 1px, transparent 1px) 0 -1px / 100% 64px, linear-gradient(90deg, var(--line) 1px, transparent 1px) -1px 0 / 64px 100%, linear-gradient(#17463a, var(--ink) 760px); }
+.btn.main, button.main, .btn.ghost, .quick button, .welcome button, .pocket button { box-shadow: 0 5px 0 var(--edge, #1f8049); } .btn.ghost, .quick button { --edge: #ffffff47; box-shadow: inset 0 0 0 2px currentColor, 0 5px 0 var(--edge); }
+.site .btn:active, .site button:active, .sheet button.main:active { transform: translateY(4px); box-shadow: inset 0 0 0 2px transparent, 0 1px 0 var(--edge, #1f8049); } .site .link:active { box-shadow: none; transform: none; }
+.quick { margin-bottom: 5px; } .scan { min-height: 68px; }
+.games { gap: 16px; } .games li { border-radius: 20px; padding: 18px; color: var(--ink); background: var(--c1); align-items: start; } .games .game1 { background: #ffd24d; } .games .game2 { background: #ff9fc0; } .games p { color: inherit; } .game-art { background: #fffffff0; }
+.pocket { color: var(--ink); border: 0; } .pocket.player { background: var(--c2); border: 0; } .pocket.host { background: var(--c1); border: 0; --edge: #24609f; } .pocket p, .pocket .sum { color: inherit; } .pocket button { background: var(--ink); color: var(--mist); } .pocket button.quiet { background: #ffffff; color: var(--ink); } .pocket button.link { background: none; color: inherit; box-shadow: none; }
+.found { width: 100%; justify-items: center; text-align: center; } .found .squad { justify-content: center; }
+.form { gap: 15px; } .form .huge:not(.code) { min-height: 64px; font-size: 2.1rem; }
+
+.confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; } .confetti i { position: absolute; top: -24px; width: 11px; height: 18px; border-radius: 3px; background: var(--team); border: 2px solid var(--ink); animation: paper 3s linear 3 both; } @keyframes paper { to { transform: translate3d(30px, 108vh, 0) rotate(760deg); } }
+.prize-card { position: relative; display: grid; gap: 6px; width: 100%; padding: 20px 16px; border-radius: 24px; background: #ffffffeb; color: var(--ink); } .prize-card p { max-width: none; } .prize-card .money { font-size: clamp(3.6rem, 21vw, 6rem); }
+.after { position: relative; justify-content: center; } .phone.team .after .btn { background: var(--ink); color: var(--mist); width: 100%; box-shadow: 0 5px 0 #00000052; }
+@media (max-width: 700px) { .form .code { min-height: 76px; font-size: 2.6rem; } .found { min-height: 0; gap: 10px; } .waiting { width: 72px; } .split { gap: 14px; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
